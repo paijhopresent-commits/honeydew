@@ -1,0 +1,94 @@
+name: Build Vexora Studio
+
+on:
+  workflow_dispatch:
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@1.91.0
+        with:
+          targets: aarch64-linux-android, armv7-linux-androideabi
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools'
+      - name: Alat build
+        run: |
+          sudo apt-get update && sudo apt-get install -y libclang-dev fonts-dejavu-core
+          sdkmanager 'platforms;android-36' 'build-tools;36.0.0' 'ndk;28.0.13004108'
+          cargo install cargo-ndk --version 4.1.2 --locked
+          pip install pillow
+      - name: Ubah jadi Vexora Studio
+        run: |
+          python3 - <<'PY'
+          import re
+          from PIL import Image, ImageDraw
+          def sub(f, a, b):
+              s = open(f).read()
+              assert a in s, (f, a)
+              open(f, 'w').write(s.replace(a, b))
+          g = 'android/app/build.gradle'
+          sub(g, "applicationId = 'dev.daijro.honeydew'", "applicationId = 'com.vexora.studio'")
+          sub(g, "'app_name', 'Honeydew'", "'app_name', 'Vexora Studio'")
+          sub(g, "'Honeydew Debug'", "'Vexora Studio'")
+          sub('src/lib.rs', 'APP_NAME: &str = "Honeydew"', 'APP_NAME: &str = "Vexora Studio"')
+          J = 'android/app/src/main/java/dev/daijro/honeydew/'
+          for f in ('HoneydewActivity.java', 'HoneydewDocuments.java'):
+              sub(J + f, '"Honeydew")', '"Vexora Studio")')
+          sub('src/update.rs', 'pub fn check(auto: bool) {\n', 'pub fn check(auto: bool) {\n    if cfg!(target_os = "android") {\n        return;\n    }\n')
+          s = open('src/theme.rs').read()
+          s, n = re.subn(r'"Classic Gray",\s*\[[^\]]*\],\s*None,\s*None,', '"Vexora Natural",\n            [0x1C1D20, 0x26282C, 0x2E3035, 0x34373D, 0xC9CCD1, 0xFF8A3D],\n            None,\n            Some([0.80, 0.60, 0.90, 0.15]),', s)
+          assert n == 1
+          open('src/theme.rs', 'w').write(s)
+          G = (255, 138, 61, 255)
+          W = (255, 244, 232, 255)
+          K = (28, 29, 32, 255)
+          D = (150, 70, 24, 255)
+          def fox(mono=False):
+              im = Image.new('RGBA', (1024, 1024), (0, 0, 0, 0))
+              d = ImageDraw.Draw(im)
+              main = (255, 255, 255, 255) if mono else G
+              light = main if mono else W
+              hole = (0, 0, 0, 0) if mono else K
+              d.arc((190, 200, 834, 830), 180, 360, fill=light, width=46)
+              d.polygon([(235, 160), (420, 370), (512, 350), (604, 370), (789, 160), (790, 520), (880, 590), (650, 720), (512, 880), (374, 720), (144, 590), (234, 520)], fill=main)
+              for s in (1, -1):
+                  def m(pts):
+                      return [(512 + s * (x - 512), y) for x, y in pts]
+                  d.polygon(m([(270, 250), (385, 385), (275, 450)]), fill=hole if mono else D)
+                  if not mono:
+                      d.polygon(m([(144, 590), (374, 720), (512, 880), (430, 660), (300, 590)]), fill=W)
+                  d.polygon(m([(330, 540), (455, 590), (440, 620), (360, 605)]), fill=hole)
+              d.polygon([(475, 820), (549, 820), (512, 880)], fill=hole)
+              for x in (150, 780):
+                  d.rounded_rectangle((x, 430, x + 94, 620), 45, fill=light)
+              return im
+          def icon(n, mono=False):
+              if mono:
+                  return fox(True).resize((n, n), Image.LANCZOS)
+              im = Image.new('RGBA', (1024, 1024), (0, 0, 0, 0))
+              ImageDraw.Draw(im).rounded_rectangle((0, 0, 1023, 1023), 220, fill=K)
+              im.alpha_composite(fox())
+              return im.resize((n, n), Image.LANCZOS)
+          B = 'assets/branding/'
+          for n in (16, 32, 256):
+              icon(n).save(B + f'honeydew-{n}.png')
+          icon(512).save(B + 'honeydew-ios-512.png')
+          for n in (48, 64, 128, 256):
+              icon(n, True).save(B + f'honeydew-mono-{n}.png')
+          icon(256).save('android/app/src/main/res/drawable-nodpi/honeydew.png')
+          PY
+      - name: Build APK
+        run: |
+          export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/28.0.13004108"
+          sh tools/android-dist.sh --base
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VexoraStudio
+          path: target/honeydew-android-*.apk
