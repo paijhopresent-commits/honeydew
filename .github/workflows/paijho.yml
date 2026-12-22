@@ -1,0 +1,72 @@
+name: Build Paijho DAW
+
+on:
+  workflow_dispatch:
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@1.91.0
+        with:
+          targets: aarch64-linux-android, armv7-linux-androideabi
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools'
+      - name: Alat build
+        run: |
+          sudo apt-get update && sudo apt-get install -y libclang-dev fonts-dejavu-core
+          sdkmanager 'platforms;android-36' 'build-tools;36.0.0' 'ndk;28.0.13004108'
+          cargo install cargo-ndk --version 4.1.2 --locked
+          pip install pillow
+      - name: Ubah jadi Paijho DAW
+        run: |
+          python3 - <<'PY'
+          import re
+          from PIL import Image, ImageDraw, ImageFont
+          def sub(f, a, b):
+              s = open(f).read()
+              assert a in s, (f, a)
+              open(f, 'w').write(s.replace(a, b))
+          g = 'android/app/build.gradle'
+          sub(g, "applicationId = 'dev.daijro.honeydew'", "applicationId = 'com.paijho.daw'")
+          sub(g, "'app_name', 'Honeydew'", "'app_name', 'Paijho DAW'")
+          sub(g, "'Honeydew Debug'", "'Paijho DAW'")
+          sub('src/lib.rs', 'APP_NAME: &str = "Honeydew"', 'APP_NAME: &str = "Paijho DAW"')
+          J = 'android/app/src/main/java/dev/daijro/honeydew/'
+          for f in ('HoneydewActivity.java', 'HoneydewDocuments.java'):
+              sub(J + f, '"Honeydew")', '"Paijho DAW")')
+          sub('src/update.rs', 'pub fn check(auto: bool) {\n', 'pub fn check(auto: bool) {\n    if cfg!(target_os = "android") {\n        return;\n    }\n')
+          s = open('src/theme.rs').read()
+          s, n = re.subn(r'"Classic Gray",\s*\[[^\]]*\],\s*None,\s*None,', '"Paijho Neon",\n            [0x000000, 0x0C120C, 0x121A12, 0x1A261A, 0xE6FFE0, 0x39FF14],\n            None,\n            Some([1.00, 0.55, 0.90, 0.15]),', s)
+          assert n == 1
+          open('src/theme.rs', 'w').write(s)
+          F = '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf'
+          def icon(n, mono=False):
+              im = Image.new('RGBA', (1024, 1024), (0, 0, 0, 0))
+              d = ImageDraw.Draw(im)
+              if not mono:
+                  d.rounded_rectangle((0, 0, 1023, 1023), 220, fill=(0, 0, 0, 255), outline=(57, 255, 20, 255), width=28)
+              d.text((512, 512), 'P', font=ImageFont.truetype(F, 820 if mono else 680), anchor='mm', fill=(255, 255, 255, 255) if mono else (57, 255, 20, 255))
+              return im.resize((n, n), Image.LANCZOS)
+          B = 'assets/branding/'
+          for n in (16, 32, 256):
+              icon(n).save(B + f'honeydew-{n}.png')
+          icon(512).save(B + 'honeydew-ios-512.png')
+          for n in (48, 64, 128, 256):
+              icon(n, True).save(B + f'honeydew-mono-{n}.png')
+          icon(256).save('android/app/src/main/res/drawable-nodpi/honeydew.png')
+          PY
+      - name: Build APK
+        run: |
+          export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/28.0.13004108"
+          sh tools/android-dist.sh --base
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PaijhoDAW
+          path: target/honeydew-android-*.apk
