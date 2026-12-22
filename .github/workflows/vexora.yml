@@ -27,6 +27,7 @@ jobs:
       - name: Ubah jadi Vexora Studio
         run: |
           python3 - <<'PY'
+          import os
           import re
           from PIL import Image, ImageDraw
           def sub(f, a, b):
@@ -83,6 +84,149 @@ jobs:
           for n in (48, 64, 128, 256):
               icon(n, True).save(B + f'honeydew-mono-{n}.png')
           icon(256).save('android/app/src/main/res/drawable-nodpi/honeydew.png')
+          M = 'android/app/src/main/'
+          JAVA = '''package dev.daijro.honeydew;
+
+          import android.app.Activity;
+          import android.content.Context;
+          import android.content.Intent;
+          import android.graphics.Bitmap;
+          import android.graphics.BitmapFactory;
+          import android.graphics.Canvas;
+          import android.graphics.Paint;
+          import android.graphics.RectF;
+          import android.graphics.Typeface;
+          import android.os.Bundle;
+          import android.os.SystemClock;
+          import android.view.View;
+
+          public final class SplashActivity extends Activity {
+              private static final long TOTAL = 3500;
+              private long start;
+              private boolean done;
+              private View view;
+
+              @Override
+              protected void onCreate(Bundle state) {
+                  super.onCreate(state);
+                  view = new SplashView(this);
+                  view.setSystemUiVisibility(View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | View.SYSTEM_UI_FLAG_FULLSCREEN
+                          | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION);
+                  view.setOnClickListener(v -> openApp());
+                  setContentView(view);
+              }
+
+              @Override
+              protected void onResume() {
+                  super.onResume();
+                  start = SystemClock.uptimeMillis();
+                  view.invalidate();
+              }
+
+              private void openApp() {
+                  if (done) return;
+                  done = true;
+                  startActivity(new Intent(this, HoneydewActivity.class));
+                  finish();
+                  overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out);
+              }
+
+              private final class SplashView extends View {
+                  private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+                  private final RectF box = new RectF();
+                  private final Bitmap fox;
+
+                  SplashView(Context context) {
+                      super(context);
+                      fox = BitmapFactory.decodeResource(getResources(), R.drawable.honeydew);
+                  }
+
+                  private float part(long t, long from, long to) {
+                      return Math.max(0f, Math.min(1f, (t - from) / (float) (to - from)));
+                  }
+
+                  @Override
+                  protected void onDraw(Canvas canvas) {
+                      long t = SystemClock.uptimeMillis() - start;
+                      canvas.drawColor(0xFF0A0B0D);
+                      float s = Math.min(getWidth() / 1100f, getHeight() / 620f);
+                      canvas.translate(getWidth() / 2f, getHeight() / 2f);
+                      canvas.scale(s, s);
+                      canvas.translate(-640, -360);
+                      float out = 1f - part(t, TOTAL - 400, TOTAL);
+
+                      float a = part(t, 200, 800) * out;
+                      float grow = 0.85f + 0.15f * part(t, 200, 800);
+                      canvas.save();
+                      canvas.scale(grow, grow, 249, 360);
+                      paint.setColor(0xFF1C1D20);
+                      paint.setAlpha((int) (255 * a));
+                      paint.setShadowLayer(60, 0, 0, ((int) (70 * a) << 24) | 0xFF8A3D);
+                      box.set(121, 232, 377, 488);
+                      canvas.drawRoundRect(box, 56, 56, paint);
+                      paint.clearShadowLayer();
+                      paint.setColor(0xFFFFFFFF);
+                      paint.setAlpha((int) (255 * a));
+                      canvas.drawBitmap(fox, null, box, paint);
+                      canvas.restore();
+
+                      paint.setTypeface(Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD));
+                      paint.setTextSize(58);
+                      paint.setColor(0xFFFFFFFF);
+                      paint.setAlpha((int) (255 * part(t, 800, 1400) * out));
+                      float width = paint.measureText("VEXORA STUDIO");
+                      paint.setTextScaleX(Math.min(1f, 660f / width));
+                      canvas.drawText("VEXORA STUDIO", 501, 360, paint);
+                      paint.setTextScaleX(1f);
+
+                      paint.setTypeface(Typeface.SANS_SERIF);
+                      paint.setTextSize(24);
+                      paint.setColor(0xFFFF8A3D);
+                      paint.setAlpha((int) (255 * part(t, 1000, 1600) * out));
+                      canvas.drawText("AUDIO PRODUCTION", 503, 404, paint);
+
+                      paint.setAlpha((int) (255 * out));
+                      canvas.drawRect(503, 426, 503 + 134 * part(t, 1300, 1900), 431, paint);
+
+                      if (t < TOTAL) postInvalidateOnAnimation();
+                      else post(SplashActivity.this::openApp);
+                  }
+              }
+
+              @Override
+              protected void onPause() {
+                  super.onPause();
+                  start = Long.MAX_VALUE / 2;
+              }
+          }
+          '''
+          open(M + 'java/dev/daijro/honeydew/SplashActivity.java', 'w').write(JAVA)
+          LAUNCH = '''            <intent-filter>
+                          <action android:name="android.intent.action.MAIN" />
+                          <category android:name="android.intent.category.LAUNCHER" />
+                      </intent-filter>
+          '''
+          sub(M + 'AndroidManifest.xml', LAUNCH, '')
+          SPLASH = '''        <activity
+                      android:name="dev.daijro.honeydew.SplashActivity"
+                      android:screenOrientation="sensorLandscape"
+                      android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|density|uiMode"
+                      android:theme="@style/VexoraSplash"
+                      android:exported="true">
+          ''' + LAUNCH + '''        </activity>
+              </application>'''
+          sub(M + 'AndroidManifest.xml', '    </application>', SPLASH)
+          for folder, extra in (('values', ''), ('values-v31', '''
+                  <item name="android:windowSplashScreenBackground">#0A0B0D</item>
+                  <item name="android:windowSplashScreenAnimatedIcon">@android:color/transparent</item>''')):
+              os.makedirs(M + 'res/' + folder, exist_ok=True)
+              open(M + 'res/' + folder + '/vexora.xml', 'w').write('''<?xml version="1.0" encoding="utf-8"?>
+          <resources>
+              <style name="VexoraSplash" parent="android:Theme.Material.NoActionBar.Fullscreen">
+                  <item name="android:windowBackground">@android:color/black</item>''' + extra + '''
+              </style>
+          </resources>
+          ''')
           PY
       - name: Build APK
         run: |
