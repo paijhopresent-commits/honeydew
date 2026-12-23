@@ -1,0 +1,51 @@
+name: Fix Landscape
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  fix:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: android
+
+      - name: Kunci landscape di AndroidManifest
+        run: |
+          python3 - <<'PY'
+          import pathlib, re, sys
+
+          total = 0
+          for f in pathlib.Path("android").rglob("AndroidManifest.xml"):
+              text = f.read_text(encoding="utf-8")
+
+              def patch(m):
+                  global total
+                  total += 1
+                  tag = re.sub(r'\s+android:screenOrientation\s*=\s*"[^"]*"', "", m.group(0))
+                  return tag.replace("<activity", '<activity android:screenOrientation="sensorLandscape"', 1)
+
+              new = re.sub(r'<activity(?=[\s/>])(?:[^>"]|"[^"]*")*>', patch, text)
+              if new != text:
+                  f.write_text(new, encoding="utf-8")
+                  print("Diubah:", f)
+
+          if total == 0:
+              sys.exit("Tidak ada <activity> di folder android")
+          PY
+
+      - name: Simpan perubahan
+        run: |
+          git diff
+          if git diff --quiet; then
+            echo "Sudah landscape, tidak ada yang diubah"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -am "Kunci orientasi landscape sejak awal"
+          git push
