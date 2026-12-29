@@ -1,0 +1,15 @@
+name: Ganti Logo
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  logo:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          grep -rl '"LEMON"' vendor/lemon-studio --include=*.rs | xargs -r sed -i 's/"LEMON"/"VEXORA"/g'
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git commit -am "Ganti logo jadi VEXORA"
+          git push
