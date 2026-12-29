@@ -166,7 +166,8 @@ pub fn all() -> &'static [Builtin] {
                 };
             for desc in lib.plugins() {
                 all.push(Builtin {
-                    name: desc.name.clone().leak(),
+                    // Vexora: display name only; uid stays, so songs still load.
+                    name: desc.name.replacen("Lemon ", "Vexora ", 1).leak(),
                     uid: desc.uid().leak(),
                     vst3_class: (VST3_CLASSES.iter())
                         .find(|(id, _)| *id == desc.id)
