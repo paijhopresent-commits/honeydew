@@ -31,6 +31,13 @@ pub fn add_channel_menu() -> Vec<PopupItem<AddChannelPick>> {
         column(1, "Synth:", &synths),
     ]
     .concat();
+    // Vexora: a rompler shortcut; it creates a SoundFont Player channel.
+    items.push(PopupItem::new(
+        AddChannelPick::Kind(ChannelKind::Synth(SynthKind::SoundFontPlayer)),
+        1,
+        synths.len() + 1,
+        "Vexora Fox Rompler",
+    ));
     items.push(PopupItem::header(2, 0, "Plugins:"));
     let bundled = (plugins::builtin::all().iter())
         .filter(|p| p.instrument())
@@ -95,6 +102,7 @@ mod tests {
                 (1, 6, "Slicer"),
                 (1, 7, "3x Osc"),
                 (1, 8, "SoundFont Player"),
+                (1, 9, "Vexora Fox Rompler"),
             ]
         );
     }
@@ -107,7 +115,9 @@ mod tests {
                 "{}",
                 item.label
             );
-            if let Some(AddChannelPick::Kind(kind)) = item.id {
+            if let Some(AddChannelPick::Kind(kind)) = item.id
+                && item.label != "Vexora Fox Rompler"
+            {
                 assert_eq!(kind.label(), item.label);
             }
         }
