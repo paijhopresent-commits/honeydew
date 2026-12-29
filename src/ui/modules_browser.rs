@@ -143,7 +143,7 @@ fn sections() -> Vec<(Option<&'static str>, Vec<Entry>)> {
         .collect();
     lemon.sort_by(|a, b| (b.instrument.cmp(&a.instrument)).then_with(|| natural(a.name, b.name)));
     let lemon = (
-        Some("LEMON STUDIO"),
+        Some("VEXORA STUDIO"),
         lemon.into_iter().map(Entry::Plugin).collect(),
     );
     (SECTIONS.iter())
