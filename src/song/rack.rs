@@ -59,7 +59,10 @@ impl ModuleInstance {
     /// name ("" for an unknown type).
     pub fn title(&self) -> &str {
         match &self.file.plugin {
-            Some(plugin) if super::plugin::is_plugin(self.type_id) => &plugin.name,
+            Some(plugin) if super::plugin::is_plugin(self.type_id) => {
+                // Vexora: a built-in plugin shows its current display name, also in older songs.
+                crate::plugins::builtin::of(plugin).map_or(plugin.name.as_str(), |b| b.name)
+            }
             _ => params::module_spec(self.type_id).map_or("", |spec| spec.display_name),
         }
     }
