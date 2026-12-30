@@ -107,7 +107,7 @@ impl Tab {
             Tab::Songs => "SONGS",
             Tab::Project => "PROJECT",
             Tab::Settings => "SETTINGS",
-            Tab::Updates => "UPDATES",
+            Tab::Updates => "BUILD",
             Tab::ThemeCreator => "THEME CREATOR",
         }
     }
