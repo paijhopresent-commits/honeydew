@@ -1995,6 +1995,18 @@ impl HoneydewApp {
 
     /// Adds a channel and selects it, a final edit. `tick` is the transport position before the edit. `Rack` opens
     /// the rack preset picker instead, whose pick adds the channel ([`views::preset_picker`]).
+    /// Vexora: adds a SoundFont Player channel at `at` and names it "Vexora Fox".
+    fn add_fox(&mut self, at: usize, tick: u64) {
+        let before = self.song.channels.len();
+        let kind = ChannelKind::Synth(crate::song::SynthKind::SoundFontPlayer);
+        self.insert_channel(at, kind, tick);
+        if self.song.channels.len() > before {
+            let at = self.selected_channel;
+            self.song.channels[at].name = self.song.free_name("Vexora Fox");
+            self.song_edited(SongEdit::Final, tick);
+        }
+    }
+
     fn add_channel(&mut self, kind: ChannelKind, tick: u64) {
         if kind == ChannelKind::Rack {
             return self.navigate(rack_channel_picker(None));
@@ -2748,6 +2760,7 @@ impl HoneydewApp {
         if let Some(pick) = actions.add {
             match pick {
                 AddChannelPick::Kind(kind) => self.add_channel(kind, tick),
+                AddChannelPick::FoxRompler => self.add_fox(self.song.channels.len(), tick),
                 AddChannelPick::Plugin(uid) => {
                     self.insert_plugin_channel(self.song.channels.len(), uid, tick)
                 }
@@ -2756,6 +2769,7 @@ impl HoneydewApp {
         if let Some((at, pick)) = actions.insert {
             match pick {
                 AddChannelPick::Kind(kind) => self.insert_channel(at, kind, tick),
+                AddChannelPick::FoxRompler => self.add_fox(at, tick),
                 AddChannelPick::Plugin(uid) => self.insert_plugin_channel(at, uid, tick),
             }
         }
