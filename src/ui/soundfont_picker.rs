@@ -80,6 +80,8 @@ struct Open {
     patches: Vec<Preset>,
     current: Option<usize>,
     panel: SidePanel,
+    /// Vexora: the category folder that is open ([`category`]); `None` lists the folders.
+    folder: Option<usize>,
 }
 
 impl Open {
@@ -89,6 +91,7 @@ impl Open {
             patches,
             current,
             panel,
+            folder: None,
         };
         open.panel.reveal = true;
         open
@@ -219,7 +222,10 @@ impl SoundFontPicker {
             }
         }
         let title = open.path.file_stem().unwrap_or_default().to_string_lossy();
-        let header = crumb_text([title.as_ref()]);
+        let header = match open.folder {
+            Some(c) => crumb_text([title.as_ref(), CATEGORIES[c]]),
+            None => crumb_text([title.as_ref()]),
+        };
         let chrome = Chrome {
             id,
             title: &header,
@@ -228,8 +234,25 @@ impl SoundFontPicker {
             popup: self.sort_menu.is_some(),
         };
         let (patches, current) = (&open.patches, open.current);
+        let folder = open.folder;
         let click = open.panel.show(ctx, cx, &chrome, |query| {
-            let rows = matching(patches, query, self.sort).into_iter();
+            // Vexora: without a search, the folders first, then the open folder's patches.
+            if query.is_empty() && folder.is_none() {
+                return (0..CATEGORIES.len())
+                    .filter(|&c| patches.iter().any(|p| category(p) == c))
+                    .map(|c| PanelRow {
+                        name: CATEGORIES[c],
+                        folder: true,
+                        sub: None,
+                        kind: RowKind::Enabled(FOLDER_ROW + c),
+                        picked: current.is_some_and(|i| patches.get(i).is_some_and(|p| category(p) == c)),
+                        mark: None,
+                    })
+                    .collect();
+            }
+            let rows = matching(patches, query, self.sort)
+                .into_iter()
+                .filter(|&i| !query.is_empty() || folder == Some(category(&patches[i])));
             rows.map(|i| PanelRow {
                 name: &patches[i].name,
                 folder: false,
@@ -247,6 +270,12 @@ impl SoundFontPicker {
                 self.sort_menu = Some(layout(ctx.content_rect(), 1.0, cx.m).button(i));
                 None
             }
+            PanelClick::Back if open.folder.is_some() => {
+                open.folder = None;
+                open.panel.refreshed();
+                open.panel.scroll_y = 0.0;
+                None
+            }
             PanelClick::Back => {
                 // The keys go with the patches.
                 self.release();
@@ -257,6 +286,12 @@ impl SoundFontPicker {
             // It asks for no name and has no select mode.
             PanelClick::Enter | PanelClick::Context(..) => None,
             PanelClick::Drag(_) => None,
+            PanelClick::Row(row) if row >= FOLDER_ROW => {
+                open.folder = Some(row - FOLDER_ROW);
+                open.panel.refreshed();
+                open.panel.scroll_y = 0.0;
+                None
+            }
             PanelClick::Row(index) => {
                 open.current = Some(index);
                 Some(SoundFontAction::Patch {
@@ -266,6 +301,23 @@ impl SoundFontPicker {
                 })
             }
         }
+    }
+}
+
+/// Vexora: the patch folders: the General MIDI families (eight programs each), then the drum kits.
+const CATEGORIES: [&str; 17] = [
+    "Piano", "Chromatic Percussion", "Organ", "Guitar", "Bass", "Strings", "Ensemble", "Brass", "Reed", "Pipe",
+    "Synth Lead", "Synth Pad", "Synth Effects", "Ethnic", "Percussive", "Sound Effects", "Drum Kits",
+];
+
+/// A folder's row id is this plus its index in [`CATEGORIES`], above any patch index.
+const FOLDER_ROW: usize = 1 << 20;
+
+/// The folder of `patch`: banks 120 and 128 hold drum kits.
+fn category(patch: &Preset) -> usize {
+    match patch.bank {
+        120 | 128 => 16,
+        _ => usize::from(patch.preset / 8).min(15),
     }
 }
 
