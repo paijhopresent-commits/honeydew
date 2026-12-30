@@ -1,0 +1,42 @@
+name: Logo Rubah
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  logo:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          python3 - <<'PY'
+          import re, pathlib
+          NEW = '''pub fn lemon_mark(c: &mut Canvas, cx: f32, cy: f32, s: f32, col: Color) {
+              // Vexora: the fox head; `s` as before, about half the mark's size.
+              let k = s * 1.55;
+              let p = |v: &[(f32, f32)]| -> Vec<(f32, f32)> { v.iter().map(|&(x, y)| (cx + x * k, cy + y * k)).collect() };
+              let dark = Color::rgb(0x222222);
+              c.fill_polygon(&p(&[(-0.92, -1.0), (-0.34, -0.52), (0.0, -0.62), (0.34, -0.52), (0.92, -1.0), (0.86, -0.12), (1.08, 0.24), (0.5, 0.52), (0.0, 0.98), (-0.5, 0.52), (-1.08, 0.24), (-0.86, -0.12)]), col);
+              c.fill_polygon(&p(&[(-0.72, -0.68), (-0.42, -0.42), (-0.7, -0.24)]), dark);
+              c.fill_polygon(&p(&[(0.72, -0.68), (0.42, -0.42), (0.7, -0.24)]), dark);
+              c.fill_polygon(&p(&[(-0.62, -0.06), (-0.14, 0.14), (-0.4, 0.26)]), dark);
+              c.fill_polygon(&p(&[(0.62, -0.06), (0.14, 0.14), (0.4, 0.26)]), dark);
+              c.fill_polygon(&p(&[(-0.17, 0.62), (0.17, 0.62), (0.0, 0.86)]), dark);
+          }
+          '''
+          root = pathlib.Path('vendor/lemon-studio')
+          kit = root / 'os-ui/src/kit/lemon.rs'
+          s = kit.read_text()
+          s, n = re.subn(r'pub fn lemon_mark\(.*?\n}\n', lambda m: NEW, s, count=1, flags=re.S)
+          assert n == 1
+          kit.write_text(s)
+          for f in root.rglob('*.rs'):
+              t = f.read_text()
+              u = t.replace("\"Lemon Studio's ", "\"Vexora Studio's ")
+              u = re.sub(r'"Lemon (?!Studio")(?=[A-Z])', '"Vexora ', u)
+              if u != t:
+                  f.write_text(u)
+          PY
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git commit -am "Logo rubah dan teks Vexora"
+          git push
