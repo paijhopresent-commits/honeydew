@@ -27,7 +27,12 @@ pub fn add_channel_menu() -> Vec<PopupItem<AddChannelPick>> {
             .chain(items)
             .collect::<Vec<_>>()
     };
-    let synths = SynthKind::ALL.map(ChannelKind::Synth);
+    // Vexora: SoundFont Player is left out of this menu (Vexora Fox Rompler makes the same channel); the engine and
+    // the module list keep it, so older songs still open.
+    let synths: Vec<ChannelKind> = (SynthKind::ALL.into_iter())
+        .map(ChannelKind::Synth)
+        .filter(|&k| k != ChannelKind::Synth(SynthKind::SoundFontPlayer))
+        .collect();
     let mut items = [
         column(0, "Channel:", &ChannelKind::ADDABLE),
         column(1, "Synth:", &synths),
