@@ -252,7 +252,7 @@ pub fn overlay(ctx: &Context, cx: &UiCtx, beat: Option<f64>, now: f64) -> bool {
     let id = Id::new("fox dance");
     let mut state = ctx.data_mut(|d| *d.get_temp_mut_or_default::<State>(id));
     let screen = ctx.content_rect().shrink(cx.m.u(0.25));
-    let height = cx.m.u(6.0).min(screen.height() * 0.55);
+    let height = cx.m.u(3.0).min(screen.height() * 0.28);
     let size = vec2(height * BOX.x / BOX.y, height);
     let room = (screen.size() - size).max(Vec2::splat(1.0));
     let pos = screen.min + room * state.at.unwrap_or(vec2(1.0, 0.5));
