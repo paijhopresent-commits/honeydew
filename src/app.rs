@@ -158,6 +158,8 @@ pub struct HoneydewApp {
     /// ([`Song::zooms_to_units`]).
     u_px: f32,
     main_screen: MainScreen,
+    /// Vexora: the dancing fox is on screen.
+    fox_dance: bool,
     /// The view shown and the overlays open.
     nav: Navigation,
     /// The views' and overlays' own state.
@@ -313,6 +315,7 @@ impl Default for HoneydewApp {
             song: Song::default(),
             u_px: Metrics::from_pixels_per_point(1.0, crate::metrics::DEFAULT_UI_SCALE).u_px(),
             main_screen: MainScreen::default(),
+            fox_dance: false,
             nav: Navigation::default(),
             slots: Slots::default(),
             #[cfg(test)]
@@ -2788,6 +2791,7 @@ impl HoneydewApp {
         if let Some(pick) = actions.add {
             match pick {
                 AddChannelPick::Kind(kind) => self.add_channel(kind, tick),
+                AddChannelPick::FoxDance => self.fox_dance = !self.fox_dance,
                 AddChannelPick::FoxRompler(program) => {
                     self.add_fox(self.song.channels.len(), program, tick)
                 }
@@ -2799,6 +2803,7 @@ impl HoneydewApp {
         if let Some((at, pick)) = actions.insert {
             match pick {
                 AddChannelPick::Kind(kind) => self.insert_channel(at, kind, tick),
+                AddChannelPick::FoxDance => self.fox_dance = !self.fox_dance,
                 AddChannelPick::FoxRompler(program) => self.add_fox(at, program, tick),
                 AddChannelPick::Plugin(uid) => self.insert_plugin_channel(at, uid, tick),
             }
@@ -2952,6 +2957,19 @@ impl HoneydewApp {
             m: &metrics,
         };
         crate::ui::tooltip::show(ctx, &cx);
+        // Vexora: the dancing fox follows the drawn playhead while the song plays.
+        if self.fox_dance {
+            let beat = snapshot
+                .as_ref()
+                .filter(|_| self.main_screen.playing)
+                .map(|s| {
+                    let tick = s
+                        .transport_tick
+                        .saturating_add_signed(self.audio.playhead_lead());
+                    tick as f64 / f64::from(crate::song::PPQ)
+                });
+            self.fox_dance = crate::ui::fox_dance::overlay(ctx, &cx, beat, self.now);
+        }
         if let Some(started) = started {
             let work = started.elapsed().as_secs_f64();
             let (p, at) = (
