@@ -271,6 +271,10 @@ fn store(cache: &Cache) {
 /// Learns the latest release on a worker, unless a check runs: from the kept answer while it is younger than
 /// [`CHECK_EVERY`] (`auto`, at start) or [`MANUAL_EVERY`] (`Check now`), else from GitHub.
 pub fn check(auto: bool) {
+    // Vexora: no check at start; the UPDATES tab no longer offers app updates.
+    if auto {
+        return;
+    }
     let every = if auto { CHECK_EVERY } else { MANUAL_EVERY };
     let kept = cache();
     if let Some(kept) = kept.as_ref().filter(|c| now() < c.checked + every) {
