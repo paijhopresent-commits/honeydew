@@ -1632,7 +1632,7 @@ mod win32 {
                 tracking: false,
                 slot: slot.clone(),
             });
-            let title = wide("Lemon Sampler");
+            let title = wide("Vexora Sampler");
             let hwnd = CreateWindowExW(
                 0,
                 class.as_ptr(),

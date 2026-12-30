@@ -160,7 +160,7 @@ impl Plugin for LemonFormulaController {
 
 impl ClapPlugin for LemonFormulaController {
     const CLAP_ID: &'static str = "org.openstudio.lemon-formula-controller";
-    const CLAP_DESCRIPTION: Option<&'static str> = Some("Lemon Studio's formula controller");
+    const CLAP_DESCRIPTION: Option<&'static str> = Some("Vexora Studio's formula controller");
     const CLAP_MANUAL_URL: Option<&'static str> = None;
     const CLAP_SUPPORT_URL: Option<&'static str> = None;
     const CLAP_FEATURES: &'static [ClapFeature] = &[ClapFeature::AudioEffect, ClapFeature::Utility, ClapFeature::Stereo];
@@ -188,7 +188,7 @@ mod tests {
         let p = LemonFormulaController::default();
         assert_eq!(p.core.s, os_engine::effects::formula_ctrl::Settings::default());
         assert_eq!(p.core.output(), Some(0.0), "no formula: 0");
-        assert_eq!(<LemonFormulaController as Plugin>::NAME, "Lemon Formula Controller");
+        assert_eq!(<LemonFormulaController as Plugin>::NAME, "Vexora Formula Controller");
         assert_ne!(<LemonFormulaController as Vst3Plugin>::VST3_CLASS_ID, *b"LemonStudioPeakC");
     }
 }

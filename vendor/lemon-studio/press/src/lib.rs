@@ -235,7 +235,7 @@ impl Plugin for Press {
 
 impl ClapPlugin for Press {
     const CLAP_ID: &'static str = "org.openstudio.press";
-    const CLAP_DESCRIPTION: Option<&'static str> = Some("Lemon Studio's multiband maximiser");
+    const CLAP_DESCRIPTION: Option<&'static str> = Some("Vexora Studio's multiband maximiser");
     const CLAP_MANUAL_URL: Option<&'static str> = None;
     const CLAP_SUPPORT_URL: Option<&'static str> = None;
     const CLAP_FEATURES: &'static [ClapFeature] = &[ClapFeature::AudioEffect, ClapFeature::Compressor, ClapFeature::Limiter, ClapFeature::Stereo];

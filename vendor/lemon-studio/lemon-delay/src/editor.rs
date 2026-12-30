@@ -365,10 +365,10 @@ impl Logic {
             }
             MenuReq::About => {
                 let mut m = MenuDef::new(MenuStyle::Context);
-                m.head("Lemon Delay", Cmd::None);
+                m.head("Vexora Delay", Cmd::None);
                 m.add(MenuItem::item(&format!("Version {}", env!("CARGO_PKG_VERSION"))).enabled(false), Cmd::None);
                 // Honeydew (vendored change): no other maker's product names in the app.
-                m.add(MenuItem::item("Lemon Studio's stereo delay").enabled(false), Cmd::None);
+                m.add(MenuItem::item("Vexora Studio's stereo delay").enabled(false), Cmd::None);
                 m
             }
         }
@@ -507,7 +507,7 @@ mod win32 {
                 tracking: false,
                 slot: slot.clone(),
             });
-            let title = pw::wide("Lemon Delay");
+            let title = pw::wide("Vexora Delay");
             let hwnd = CreateWindowExW(
                 0,
                 class.as_ptr(),
@@ -1056,7 +1056,7 @@ mod tests {
         assert!(matches!(l.pick(&MenuReq::Param("dry".into()), Cmd::About, 1.0, 2.0).last(), Some(Act::Menu(MenuReq::About, _, _))));
         let (x, y) = centre(&l, &Target::Logo);
         assert!(matches!(l.down(x, y, Btn::Left, Mods::default(), false).last(), Some(Act::Menu(MenuReq::About, _, _))));
-        assert_eq!(l.hint, "Lemon Delay");
+        assert_eq!(l.hint, "Vexora Delay");
         assert!(l.wheel(x, y, 1.0, Mods::default()).is_empty());
     }
 

@@ -136,11 +136,11 @@ pub trait Sound: Send {
 
 /// Everything that makes one of the effects.
 pub struct Spec {
-    /// "Lemon Soft Clipper": the plugin's name.
+    /// "Vexora Soft Clipper": the plugin's name.
     pub name: &'static str,
     /// The wordmark's word: "SOFT CLIPPER".
     pub word: &'static str,
-    /// The About menu's line: "Lemon Studio's soft clipper".
+    /// The About menu's line: "Vexora Studio's soft clipper".
     pub about: &'static str,
     /// The settings in the original's saved order.
     pub settings: &'static [Setting],
@@ -403,7 +403,7 @@ mod tests {
                 assert_ne!(classes[i], classes[j]);
             }
         }
-        assert_eq!(<balance::LemonBalance as Plugin>::NAME, "Lemon Balance");
+        assert_eq!(<balance::LemonBalance as Plugin>::NAME, "Vexora Balance");
     }
 
     /// The older pages' cards (their ranges end before the last number): 6 px apart, 8 px from the editor's sides and

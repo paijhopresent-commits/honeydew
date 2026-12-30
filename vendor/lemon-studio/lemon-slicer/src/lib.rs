@@ -180,7 +180,7 @@ impl LemonSlicer {
 }
 
 impl Plugin for LemonSlicer {
-    const NAME: &'static str = "Lemon Slicer";
+    const NAME: &'static str = "Vexora Slicer";
     const VENDOR: &'static str = "Lemon Studio";
     const URL: &'static str = "";
     const EMAIL: &'static str = "";
@@ -212,7 +212,7 @@ impl Plugin for LemonSlicer {
         let path = sample_file(&self.params);
         if path != self.shared.loaded_path() {
             if let Err(e) = self.shared.open(&path, &self.params) {
-                nih_log!("Lemon Slicer: {e}");
+                nih_log!("Vexora Slicer: {e}");
             }
         } else {
             self.shared.rebuild(&self.params);
@@ -279,7 +279,7 @@ impl Plugin for LemonSlicer {
 
 impl ClapPlugin for LemonSlicer {
     const CLAP_ID: &'static str = "org.openstudio.lemon-slicer";
-    const CLAP_DESCRIPTION: Option<&'static str> = Some("Lemon Studio's loop slicer");
+    const CLAP_DESCRIPTION: Option<&'static str> = Some("Vexora Studio's loop slicer");
     const CLAP_MANUAL_URL: Option<&'static str> = None;
     const CLAP_SUPPORT_URL: Option<&'static str> = None;
     const CLAP_FEATURES: &'static [ClapFeature] = &[ClapFeature::Instrument, ClapFeature::Sampler, ClapFeature::Stereo];

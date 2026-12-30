@@ -167,7 +167,7 @@ impl Plugin for LemonVocoder {
 
 impl ClapPlugin for LemonVocoder {
     const CLAP_ID: &'static str = "org.openstudio.lemon-vocoder";
-    const CLAP_DESCRIPTION: Option<&'static str> = Some("Lemon Studio's vocoder");
+    const CLAP_DESCRIPTION: Option<&'static str> = Some("Vexora Studio's vocoder");
     const CLAP_MANUAL_URL: Option<&'static str> = None;
     const CLAP_SUPPORT_URL: Option<&'static str> = None;
     const CLAP_FEATURES: &'static [ClapFeature] = &[ClapFeature::AudioEffect, ClapFeature::Stereo];
@@ -196,7 +196,7 @@ mod tests {
         assert_eq!(p.settings(), Settings::default());
         let r = p.settings().routing();
         assert_eq!((r.modulator, r.carrier, r.lr), (0, 1, false));
-        assert_eq!(<LemonVocoder as Plugin>::NAME, "Lemon Vocoder");
+        assert_eq!(<LemonVocoder as Plugin>::NAME, "Vexora Vocoder");
         // An editor edit reaches what it plays: the band count at its lowest (5).
         let id = p.params.p[vc::BANDS].as_ptr();
         p.params.live.set(id, 0.0);

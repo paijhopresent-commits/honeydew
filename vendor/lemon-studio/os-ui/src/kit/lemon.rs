@@ -495,19 +495,16 @@ pub fn spaced_width(c: &mut Canvas, f: Font, s: &str, track: f32) -> f32 {
 
 /// The small lemon drawn next to plugin wordmarks: a tilted oval with a nub at each end, `s` = half its length.
 pub fn lemon_mark(c: &mut Canvas, cx: f32, cy: f32, s: f32, col: Color) {
-    let (sin, cos) = (-0.5f32).sin_cos();
-    let at = |x: f32, y: f32| (cx + x * cos - y * sin, cy + x * sin + y * cos);
-    let oval = |ox: f32, rx: f32, ry: f32| -> Vec<(f32, f32)> {
-        (0..24)
-            .map(|i| {
-                let a = i as f32 / 24.0 * 2.0 * PI;
-                at(ox + rx * a.cos(), ry * a.sin())
-            })
-            .collect()
-    };
-    c.fill_polygon(&oval(0.0, s, s * 0.72), col);
-    c.fill_polygon(&oval(s * 1.02, s * 0.18, s * 0.14), col);
-    c.fill_polygon(&oval(-s * 1.02, s * 0.18, s * 0.14), col);
+    // Vexora: the fox head; `s` as before, about half the mark's size.
+    let k = s * 1.55;
+    let p = |v: &[(f32, f32)]| -> Vec<(f32, f32)> { v.iter().map(|&(x, y)| (cx + x * k, cy + y * k)).collect() };
+    let dark = Color::rgb(0x222222);
+    c.fill_polygon(&p(&[(-0.92, -1.0), (-0.34, -0.52), (0.0, -0.62), (0.34, -0.52), (0.92, -1.0), (0.86, -0.12), (1.08, 0.24), (0.5, 0.52), (0.0, 0.98), (-0.5, 0.52), (-1.08, 0.24), (-0.86, -0.12)]), col);
+    c.fill_polygon(&p(&[(-0.72, -0.68), (-0.42, -0.42), (-0.7, -0.24)]), dark);
+    c.fill_polygon(&p(&[(0.72, -0.68), (0.42, -0.42), (0.7, -0.24)]), dark);
+    c.fill_polygon(&p(&[(-0.62, -0.06), (-0.14, 0.14), (-0.4, 0.26)]), dark);
+    c.fill_polygon(&p(&[(0.62, -0.06), (0.14, 0.14), (0.4, 0.26)]), dark);
+    c.fill_polygon(&p(&[(-0.17, 0.62), (0.17, 0.62), (0.0, 0.86)]), dark);
 }
 
 /// A plugin wordmark: the lemon mark and "VEXORA" small in lemon above `name` large and grey, right-aligned at

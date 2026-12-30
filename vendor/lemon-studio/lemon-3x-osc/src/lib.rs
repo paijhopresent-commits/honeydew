@@ -193,7 +193,7 @@ impl LemonTrio {
 }
 
 impl Plugin for LemonTrio {
-    const NAME: &'static str = "Lemon Trio";
+    const NAME: &'static str = "Vexora Trio";
     const VENDOR: &'static str = "Lemon Studio";
     const URL: &'static str = "";
     const EMAIL: &'static str = "";
@@ -228,7 +228,7 @@ impl Plugin for LemonTrio {
             if path.is_empty() {
                 self.shared.set_custom(None, "", &self.params);
             } else if let Err(e) = self.shared.load(&path, &self.params) {
-                nih_log!("Lemon Trio: {e}");
+                nih_log!("Vexora Trio: {e}");
                 self.shared.set_custom(None, &path, &self.params);
             }
         }
@@ -313,7 +313,7 @@ impl Plugin for LemonTrio {
 // plugins by them (spec: plugins/plugin-formats.md, identity).
 impl ClapPlugin for LemonTrio {
     const CLAP_ID: &'static str = "org.openstudio.open-3x-osc";
-    const CLAP_DESCRIPTION: Option<&'static str> = Some("Lemon Studio's three-oscillator synthesizer");
+    const CLAP_DESCRIPTION: Option<&'static str> = Some("Vexora Studio's three-oscillator synthesizer");
     const CLAP_MANUAL_URL: Option<&'static str> = None;
     const CLAP_SUPPORT_URL: Option<&'static str> = None;
     const CLAP_FEATURES: &'static [ClapFeature] = &[ClapFeature::Instrument, ClapFeature::Synthesizer, ClapFeature::Stereo];

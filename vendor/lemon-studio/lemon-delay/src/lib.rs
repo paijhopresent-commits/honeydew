@@ -70,7 +70,7 @@ impl LemonDelay {
 }
 
 impl Plugin for LemonDelay {
-    const NAME: &'static str = "Lemon Delay";
+    const NAME: &'static str = "Vexora Delay";
     const VENDOR: &'static str = "Lemon Studio";
     const URL: &'static str = "";
     const EMAIL: &'static str = "";
@@ -133,7 +133,7 @@ impl Plugin for LemonDelay {
 
 impl ClapPlugin for LemonDelay {
     const CLAP_ID: &'static str = "org.openstudio.lemon-delay";
-    const CLAP_DESCRIPTION: Option<&'static str> = Some("Lemon Studio's stereo delay");
+    const CLAP_DESCRIPTION: Option<&'static str> = Some("Vexora Studio's stereo delay");
     const CLAP_MANUAL_URL: Option<&'static str> = None;
     const CLAP_SUPPORT_URL: Option<&'static str> = None;
     const CLAP_FEATURES: &'static [ClapFeature] = &[ClapFeature::AudioEffect, ClapFeature::Delay, ClapFeature::Stereo];
