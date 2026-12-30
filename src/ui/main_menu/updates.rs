@@ -200,7 +200,7 @@ impl UpdatesTab {
         let (head, sub) = inner.split_top_bottom_at_y(inner.top() + m.u(HEADER_H));
         let version = format!("Versi {}", super::version());
         put(ui, head, &version, FontSize::Pt12, text);
-        put(ui, sub, "New Build Release \u{b7} Buat musikmu sendiri", FontSize::Pt10, accent);
+        put(ui, sub, "New Build Release \u{b7} Vexora Studio", FontSize::Pt10, accent);
 
         // Two counts of the installed library.
         let (programs, packs) = match crate::content::factory().bundle.as_deref() {
@@ -266,14 +266,12 @@ impl UpdatesTab {
         }
 
         divider(ui, band(m.u(GAP * 2.0)));
-        put(ui, band(m.u(HEADER_H)), "Pengembang", FontSize::Pt10, accent);
-        put(ui, band(m.u(LINE_H)), "paijho", FontSize::Pt12, text);
-        for credit in [
-            "Berbasis Honeydew oleh daijro (GPL-3.0)",
-            "Lemon Studio oleh ItsAlphaNeon",
-            "Suara: GeneralUser GS oleh S. Christian Collins",
+        for (s, font, color) in [
+            ("DEVELOPED & DESIGNED BY", FontSize::Pt10, faint),
+            ("PAIJHO STUDIO", FontSize::Pt12, text),
+            ("INDEPENDENT SOFTWARE DEVELOPMENT", FontSize::Pt10, faint),
         ] {
-            put(ui, band(m.u(LINE_H)), credit, FontSize::Pt10, faint);
+            put(ui, band(m.u(HEADER_H)), s, font, color);
         }
 
         band(pad);
