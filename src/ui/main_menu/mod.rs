@@ -402,19 +402,7 @@ impl MainMenu {
         let cell =
             |left: f32| Rect::from_x_y_ranges(left..=left + m.u(HEADER_CELL), header.y_range());
         let (help, close) = (cell(header.left()), cell(header.right() - m.u(HEADER_CELL)));
-        // `Help`: plain text, opening the Help menu.
-        text_label(
-            ui,
-            cx,
-            help,
-            "Help",
-            FontSize::Pt10,
-            Align2::CENTER_CENTER,
-            text,
-        );
-        if crate::ui::focus::interact(ui, help, id.with("Help"), Sense::click()).clicked() {
-            self.help_menu = Some(help.center());
-        }
+        // Vexora: no `Help` button; its cell stays empty so the title stays centred.
         let surface = (c.module_fill.to_color32(), 0.375);
         if close_x(ui, cx, id.with("close"), close, surface, CLOSE_ICON).clicked() {
             action = Some(MainMenuAction::Close);
