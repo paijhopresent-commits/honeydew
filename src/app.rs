@@ -1995,16 +1995,40 @@ impl HoneydewApp {
 
     /// Adds a channel and selects it, a final edit. `tick` is the transport position before the edit. `Rack` opens
     /// the rack preset picker instead, whose pick adds the channel ([`views::preset_picker`]).
-    /// Vexora: adds a SoundFont Player channel at `at` and names it "Vexora Fox".
-    fn add_fox(&mut self, at: usize, tick: u64) {
+    /// Vexora: adds a SoundFont Player channel at `at`, named "Vexora Fox", on General MIDI `program` of
+    /// `My SoundFonts/GeneralUser-GS.sf2`. Without that file the player shows `Load Patch`.
+    fn add_fox(&mut self, at: usize, program: u16, tick: u64) {
+        use crate::flm::chunk::{ContentPath, ContentRoot};
         let before = self.song.channels.len();
         let kind = ChannelKind::Synth(crate::song::SynthKind::SoundFontPlayer);
         self.insert_channel(at, kind, tick);
-        if self.song.channels.len() > before {
-            let at = self.selected_channel;
-            self.song.channels[at].name = self.song.free_name("Vexora Fox");
-            self.song_edited(SongEdit::Final, tick);
+        if self.song.channels.len() <= before {
+            return;
         }
+        let path = ContentPath::Shorthand {
+            root: ContentRoot::User,
+            relative: "My SoundFonts/GeneralUser-GS.sf2".into(),
+        };
+        // The patch is the preset's place in the file.
+        let patch = (self.files.resolve(&path))
+            .and_then(|file| std::fs::read(file).ok())
+            .and_then(|bytes| crate::sf2::presets(&bytes).ok())
+            .and_then(|list| list.iter().position(|p| p.bank == 0 && p.preset == program));
+        let at = self.selected_channel;
+        self.song.channels[at].name = self.song.free_name("Vexora Fox");
+        if let Some(patch) = patch {
+            let sf2d = crate::flm::sf2d::Sf2d {
+                path,
+                patch: patch as i32,
+            };
+            self.audio.samples.forget_missing();
+            if let Some(player) = self.song.channels[at].rack.modules.first_mut()
+                && let Ok(blob) = sf2d.write(player.file.custom_data.as_deref())
+            {
+                player.file.custom_data = Some(blob);
+            }
+        }
+        self.song_edited(SongEdit::Final, tick);
     }
 
     fn add_channel(&mut self, kind: ChannelKind, tick: u64) {
@@ -2760,7 +2784,9 @@ impl HoneydewApp {
         if let Some(pick) = actions.add {
             match pick {
                 AddChannelPick::Kind(kind) => self.add_channel(kind, tick),
-                AddChannelPick::FoxRompler => self.add_fox(self.song.channels.len(), tick),
+                AddChannelPick::FoxRompler(program) => {
+                    self.add_fox(self.song.channels.len(), program, tick)
+                }
                 AddChannelPick::Plugin(uid) => {
                     self.insert_plugin_channel(self.song.channels.len(), uid, tick)
                 }
@@ -2769,7 +2795,7 @@ impl HoneydewApp {
         if let Some((at, pick)) = actions.insert {
             match pick {
                 AddChannelPick::Kind(kind) => self.insert_channel(at, kind, tick),
-                AddChannelPick::FoxRompler => self.add_fox(at, tick),
+                AddChannelPick::FoxRompler(program) => self.add_fox(at, program, tick),
                 AddChannelPick::Plugin(uid) => self.insert_plugin_channel(at, uid, tick),
             }
         }
