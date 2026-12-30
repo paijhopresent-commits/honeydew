@@ -12,7 +12,7 @@
 
 use std::time::Duration;
 
-use eframe::egui::{Align2, Id, Rect, Ui, pos2, vec2};
+use eframe::egui::{Align2, Id, Rect, Ui};
 
 use super::{MainMenuAction, light_button, scroll};
 use crate::content::install::{self, SHIPPED_RELEASE};
@@ -44,6 +44,7 @@ pub(super) struct UpdatesTab {
 }
 
 /// The update's button label: `Install` on Android, which installs it, `Download` elsewhere.
+#[allow(dead_code)]
 const INSTALL: &str = if cfg!(target_os = "android") {
     "Install"
 } else {
@@ -51,6 +52,7 @@ const INSTALL: &str = if cfg!(target_os = "android") {
 };
 
 /// What the check found, in a line.
+#[allow(dead_code)]
 fn found(status: &Status) -> String {
     match (&status.latest, &status.check_failed) {
         _ if status.checking => "Checking for updates...".into(),
@@ -111,6 +113,7 @@ fn sounds(status: &Status) -> (String, Option<String>) {
 }
 
 /// Release notes as text: Markdown's heading marks and carriage returns gone.
+#[allow(dead_code)]
 fn notes(body: &str) -> String {
     let lines = body
         .lines()
@@ -179,72 +182,41 @@ impl UpdatesTab {
         };
         let button_w = m.u(BUTTON_W).min((area.width() - m.u(GAP)) / 2.0);
 
-        // This version and `Check now`.
-        let row = band(m.u(HEADER_H));
-        let check = Rect::from_x_y_ranges(row.right() - button_w..=row.right(), row.y_range());
-        let this = format!("Version {}", super::version());
-        line(ui, row.with_max_x(check.left()), &this, FontSize::Pt12);
-        let checking = status.checking;
-        if light_button(ui, cx, id.with("check"), check, "Check now", !checking) {
-            update::check(false);
-        }
-        band(m.u(GAP));
-        line(ui, band(m.u(LINE_H)), &found(&status), FontSize::Pt10);
+        // Vexora: what this build holds, in place of the app's update check.
+        let version = format!("Build Version {}", super::version());
+        line(ui, band(m.u(HEADER_H)), &version, FontSize::Pt12);
+        // The GitHub Actions run that built the app; a local build has none.
+        let build = match option_env!("GITHUB_RUN_NUMBER") {
+            Some(n) => format!("Build #{n}"),
+            None => "Build lokal".to_owned(),
+        };
+        line(ui, band(m.u(LINE_H)), &build, FontSize::Pt10);
 
-        // The newer release: its download and its page.
-        if let Some(latest) = &status.latest {
-            band(m.u(GAP));
-            let row = band(m.u(BUTTON_H));
-            let left = Rect::from_x_y_ranges(row.left()..=row.left() + button_w, row.y_range());
-            let right = left.translate(vec2(button_w + m.u(GAP), 0.0));
-            if latest.newer() {
-                let asset = latest.asset().is_some();
-                let name = match &status.update {
-                    Job::Running(done, total) if status.copying_sounds => {
-                        format!("Keeping sounds {}", Job::percent(*done, *total))
-                    }
-                    Job::Running(done, total) => {
-                        format!("Downloading {}", Job::percent(*done, *total))
-                    }
-                    _ => format!("{INSTALL} {}", latest.version()),
-                };
-                let ready = asset && !status.update.running();
-                if light_button(ui, cx, id.with("install"), left, &name, ready) {
-                    update::install();
-                }
-                let told = match &status.update {
-                    Job::Done(done) => Some(done.clone()),
-                    Job::Failed(why) => Some(format!("Could not download it. {why}")),
-                    _ if !asset => {
-                        Some("No download for this system: see the release page.".into())
-                    }
-                    _ => None,
-                };
-                if light_button(ui, cx, id.with("page"), right, "Release page", true) {
-                    action = Some(MainMenuAction::OpenLink(latest.html_url.clone()));
-                }
-                if let Some(told) = told {
-                    band(m.u(GAP));
-                    line(ui, band(m.u(LINE_H)), &told, FontSize::Pt10);
-                }
-            } else if light_button(ui, cx, id.with("page"), left, "Release page", true) {
-                action = Some(MainMenuAction::OpenLink(latest.html_url.clone()));
-            }
+        divider(ui, band(m.u(GAP * 2.0)));
+        line(ui, band(m.u(HEADER_H)), "FITUR UTAMA:", FontSize::Pt12);
+        for feature in [
+            "- Piano Roll dan rekam MIDI",
+            "- Drums, Audio Clip, dan rekam audio",
+            "- Vexora Fox Rompler (perlu GeneralUser GS)",
+            "- Efek: Reverb, Delay, Graphic EQ, Param EQ",
+            "- Ekspor: WAV, MP3, FLAC, OGG, MIDI",
+        ] {
+            line(ui, band(m.u(LINE_H)), feature, FontSize::Pt10);
         }
-        band(m.u(GAP));
-        let auto = band(m.u(TOGGLE_H));
-        toggle(
-            ui,
-            auto,
-            "Check for updates automatically",
-            &mut settings.check_updates,
-        );
 
         // The sound library.
         divider(ui, band(m.u(GAP * 2.0)));
         line(ui, band(m.u(HEADER_H)), "Sound library:", FontSize::Pt12);
         let (state, button) = sounds(&status);
         line(ui, band(m.u(LINE_H)), &state, FontSize::Pt10);
+        if let Some(bundle) = crate::content::factory().bundle.as_deref() {
+            let all = bundle.index.entries.len();
+            let programs = (bundle.index.entries.iter())
+                .filter(|e| e.kind == crate::content::bundle::Kind::Program)
+                .count();
+            let count = format!("{programs} instrumen, {} paket sampel", all - programs);
+            line(ui, band(m.u(LINE_H)), &count, FontSize::Pt10);
+        }
         if let Some(label) = button {
             band(m.u(GAP));
             let row = band(m.u(BUTTON_H));
@@ -260,17 +232,14 @@ impl UpdatesTab {
             toggle(ui, row, name, &mut settings.sounds_mobile_data);
         }
 
-        // The latest release's notes.
-        if let Some(latest) = status.latest.as_ref().filter(|l| !l.body.trim().is_empty()) {
-            divider(ui, band(m.u(GAP * 2.0)));
-            let header = format!("What's new in {}:", latest.version());
-            line(ui, band(m.u(HEADER_H)), &header, FontSize::Pt12);
-            let font = m.font_id(FontSize::Pt10);
-            let galley = (ui.painter()).layout(notes(&latest.body), font, text, area.width());
-            let at = band(galley.size().y);
-            ui.painter().galley(pos2(at.left(), at.top()), galley, text);
-            band(m.u(GAP * 2.0));
+        divider(ui, band(m.u(GAP * 2.0)));
+        let row = band(m.u(BUTTON_H));
+        let at = Rect::from_x_y_ranges(row.left()..=row.left() + button_w, row.y_range());
+        if light_button(ui, cx, id.with("log"), at, "Log perubahan", true) {
+            let url = "https://github.com/paijhopresent-commits/honeydew/commits/main";
+            action = Some(MainMenuAction::OpenLink(url.to_owned()));
         }
+        band(m.u(GAP));
         self.content_h = y - top;
         ui.set_clip_rect(outer_clip);
         action
