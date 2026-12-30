@@ -1111,7 +1111,7 @@ pub static MODULES: &[ModuleSpec] = &[
     ),
     ModuleSpec::instrument(
         52,
-        "SoundFont Player",
+        "Vexora Fox",
         "SoundFont Player",
         SOUNDFONT_PLAYER,
         &[],
