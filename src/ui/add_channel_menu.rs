@@ -40,7 +40,16 @@ pub fn add_channel_menu() -> Vec<PopupItem<AddChannelPick>> {
     .concat();
     // Vexora: rompler presets in their own column.
     items.push(PopupItem::header(3, 0, "Vexora Fox:"));
-    let fox = [("Fox Piano", 0), ("Fox Lead", 81), ("Fox Pad", 89), ("Fox Bass", 38)];
+    let fox = [
+        ("Fox Piano", 0),
+        ("Fox Lead", 81),
+        ("Fox Pad", 89),
+        ("Fox Bass", 38),
+        ("Fox Pluck", 45),
+        ("Fox Strings", 48),
+        ("Fox Brass", 61),
+        ("Fox Guitar", 25),
+    ];
     for (row, (label, program)) in fox.into_iter().enumerate() {
         items.push(PopupItem::new(AddChannelPick::FoxRompler(program), 3, row + 1, label));
     }
