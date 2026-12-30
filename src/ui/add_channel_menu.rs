@@ -11,8 +11,8 @@ pub enum AddChannelPick {
     Kind(ChannelKind),
     /// An installed instrument plugin's `format:id` UID.
     Plugin(&'static str),
-    /// Vexora: a SoundFont Player channel named "Vexora Fox".
-    FoxRompler,
+    /// Vexora: a SoundFont Player channel on GeneralUser GS; the General MIDI program it starts on.
+    FoxRompler(u16),
 }
 
 /// Channel and synth kinds, followed by installed instrument plugins.
@@ -38,13 +38,12 @@ pub fn add_channel_menu() -> Vec<PopupItem<AddChannelPick>> {
         column(1, "Synth:", &synths),
     ]
     .concat();
-    // Vexora: a rompler shortcut; it creates a SoundFont Player channel.
-    items.push(PopupItem::new(
-        AddChannelPick::FoxRompler,
-        1,
-        synths.len() + 1,
-        "Vexora Fox Rompler",
-    ));
+    // Vexora: rompler presets in their own column.
+    items.push(PopupItem::header(3, 0, "Vexora Fox:"));
+    let fox = [("Fox Piano", 0), ("Fox Lead", 81), ("Fox Pad", 89), ("Fox Bass", 38)];
+    for (row, (label, program)) in fox.into_iter().enumerate() {
+        items.push(PopupItem::new(AddChannelPick::FoxRompler(program), 3, row + 1, label));
+    }
     items.push(PopupItem::header(2, 0, "Plugins:"));
     let bundled = (plugins::builtin::all().iter())
         .filter(|p| p.instrument())
