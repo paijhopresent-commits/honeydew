@@ -16,7 +16,7 @@ jobs:
           cat > pack.py <<'PY'
           import base64, hashlib, io, json, os, re, struct, tarfile, wave
 
-          RELEASE = "0.1.5"
+          RELEASE = "0.1.4"
           WANT = {"Drums": (128, 0), "Piano": (0, 0), "Guitar": (0, 24), "Bass": (0, 33),
                   "Strings": (0, 48), "Brass": (0, 61), "Pad": (0, 89)}
 
@@ -193,5 +193,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          gh release delete sounds-0.1.5 --yes --cleanup-tag || true
-          gh release create sounds-0.1.5 out/* --latest=false --title "Vexora Sounds 0.1.5" --notes-file out/CREDITS.txt
+          gh release delete sounds-0.1.4 --yes --cleanup-tag || true
+          gh release create sounds-0.1.4 out/* --latest=false --title "Vexora Sounds 0.1.4" --notes-file out/CREDITS.txt
