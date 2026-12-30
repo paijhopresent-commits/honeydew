@@ -11,6 +11,8 @@ pub enum AddChannelPick {
     Kind(ChannelKind),
     /// An installed instrument plugin's `format:id` UID.
     Plugin(&'static str),
+    /// Vexora: a SoundFont Player channel named "Vexora Fox".
+    FoxRompler,
 }
 
 /// Channel and synth kinds, followed by installed instrument plugins.
@@ -33,7 +35,7 @@ pub fn add_channel_menu() -> Vec<PopupItem<AddChannelPick>> {
     .concat();
     // Vexora: a rompler shortcut; it creates a SoundFont Player channel.
     items.push(PopupItem::new(
-        AddChannelPick::Kind(ChannelKind::Synth(SynthKind::SoundFontPlayer)),
+        AddChannelPick::FoxRompler,
         1,
         synths.len() + 1,
         "Vexora Fox Rompler",
@@ -115,9 +117,7 @@ mod tests {
                 "{}",
                 item.label
             );
-            if let Some(AddChannelPick::Kind(kind)) = item.id
-                && item.label != "Vexora Fox Rompler"
-            {
+            if let Some(AddChannelPick::Kind(kind)) = item.id {
                 assert_eq!(kind.label(), item.label);
             }
         }
