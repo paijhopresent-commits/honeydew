@@ -12,7 +12,7 @@
 
 use std::time::Duration;
 
-use eframe::egui::{Align2, Id, Rect, Ui};
+use eframe::egui::{Align2, Color32, Id, Rect, Sense, Ui, vec2};
 
 use super::{MainMenuAction, light_button, scroll};
 use crate::content::install::{self, SHIPPED_RELEASE};
@@ -183,25 +183,66 @@ impl UpdatesTab {
         let button_w = m.u(BUTTON_W).min((area.width() - m.u(GAP)) / 2.0);
 
         // Vexora: what this build holds, in place of the app's update check.
-        let version = format!("Build Version {}", super::version());
-        line(ui, band(m.u(HEADER_H)), &version, FontSize::Pt12);
-        // The GitHub Actions run that built the app; a local build has none.
-        let build = match option_env!("GITHUB_RUN_NUMBER") {
-            Some(n) => format!("Build #{n}"),
-            None => "Build lokal".to_owned(),
+        let accent = Color32::from_rgb(255, 138, 61);
+        let faint = text.gamma_multiply(0.65);
+        let fill = text.gamma_multiply(0.07);
+        let pad = m.u(GAP);
+        let put = |ui: &Ui, rect: Rect, s: &str, font, color| {
+            label(ui, cx, rect, s, font, Align2::LEFT_CENTER, color);
         };
-        line(ui, band(m.u(LINE_H)), &build, FontSize::Pt10);
 
-        divider(ui, band(m.u(GAP * 2.0)));
-        line(ui, band(m.u(HEADER_H)), "FITUR UTAMA:", FontSize::Pt12);
-        for feature in [
-            "- Piano Roll dan rekam MIDI",
-            "- Drums, Audio Clip, dan rekam audio",
-            "- Vexora Fox Rompler (perlu GeneralUser GS)",
-            "- Efek: Reverb, Delay, Graphic EQ, Param EQ",
-            "- Ekspor: WAV, MP3, FLAC, OGG, MIDI",
+        band(pad);
+        let card = band(m.u(HEADER_H + LINE_H + GAP));
+        ui.painter().rect_filled(card, 0.0, fill);
+        let bar = Rect::from_min_size(card.min, vec2(pad / 2.0, card.height()));
+        ui.painter().rect_filled(bar, 0.0, accent);
+        let inner = card.shrink2(vec2(pad * 1.5, pad / 2.0));
+        let (head, sub) = inner.split_top_bottom_at_y(inner.top() + m.u(HEADER_H));
+        let version = format!("Versi {}", super::version());
+        put(ui, head, &version, FontSize::Pt12, text);
+        put(ui, sub, "New Build Release \u{b7} Buat musikmu sendiri", FontSize::Pt10, accent);
+
+        // Two counts of the installed library.
+        let (programs, packs) = match crate::content::factory().bundle.as_deref() {
+            Some(bundle) => {
+                let all = bundle.index.entries.len();
+                let programs = (bundle.index.entries.iter())
+                    .filter(|e| e.kind == crate::content::bundle::Kind::Program)
+                    .count();
+                (programs.to_string(), (all - programs).to_string())
+            }
+            None => ("-".to_owned(), "-".to_owned()),
+        };
+        band(pad);
+        let row = band(m.u(HEADER_H + LINE_H + GAP));
+        let half = (row.width() - pad) / 2.0;
+        for (i, (number, name)) in [(programs, "Instrumen"), (packs, "Paket sampel")]
+            .into_iter()
+            .enumerate()
+        {
+            let at = Rect::from_min_size(
+                row.min + vec2(i as f32 * (half + pad), 0.0),
+                vec2(half, row.height()),
+            );
+            ui.painter().rect_filled(at, pad / 2.0, fill);
+            let inner = at.shrink2(vec2(pad, pad / 2.0));
+            let (top, bottom) = inner.split_top_bottom_at_y(inner.top() + m.u(HEADER_H));
+            put(ui, top, &number, FontSize::Pt12, text);
+            put(ui, bottom, name, FontSize::Pt10, faint);
+        }
+
+        band(pad);
+        put(ui, band(m.u(HEADER_H)), "Fitur utama", FontSize::Pt10, accent);
+        for (name, about) in [
+            ("Piano Roll", "Edit nada dan rekam MIDI"),
+            ("Drums dan audio", "Drums, Audio Clip, dan rekam audio"),
+            ("Vexora Fox Rompler", "8 preset, perlu GeneralUser GS"),
+            ("Efek", "Reverb, Delay, Graphic EQ, Param EQ"),
+            ("Ekspor", "WAV, MP3, FLAC, OGG, MIDI"),
         ] {
-            line(ui, band(m.u(LINE_H)), feature, FontSize::Pt10);
+            put(ui, band(m.u(LINE_H)), name, FontSize::Pt10, text);
+            put(ui, band(m.u(LINE_H)), about, FontSize::Pt10, faint);
+            divider(ui, band(pad));
         }
 
         // The sound library.
@@ -209,14 +250,6 @@ impl UpdatesTab {
         line(ui, band(m.u(HEADER_H)), "Sound library:", FontSize::Pt12);
         let (state, button) = sounds(&status);
         line(ui, band(m.u(LINE_H)), &state, FontSize::Pt10);
-        if let Some(bundle) = crate::content::factory().bundle.as_deref() {
-            let all = bundle.index.entries.len();
-            let programs = (bundle.index.entries.iter())
-                .filter(|e| e.kind == crate::content::bundle::Kind::Program)
-                .count();
-            let count = format!("{programs} instrumen, {} paket sampel", all - programs);
-            line(ui, band(m.u(LINE_H)), &count, FontSize::Pt10);
-        }
         if let Some(label) = button {
             band(m.u(GAP));
             let row = band(m.u(BUTTON_H));
@@ -233,9 +266,22 @@ impl UpdatesTab {
         }
 
         divider(ui, band(m.u(GAP * 2.0)));
-        let row = band(m.u(BUTTON_H));
-        let at = Rect::from_x_y_ranges(row.left()..=row.left() + button_w, row.y_range());
-        if light_button(ui, cx, id.with("log"), at, "Log perubahan", true) {
+        put(ui, band(m.u(HEADER_H)), "Pengembang", FontSize::Pt10, accent);
+        put(ui, band(m.u(LINE_H)), "paijho", FontSize::Pt12, text);
+        for credit in [
+            "Berbasis Honeydew oleh daijro (GPL-3.0)",
+            "Lemon Studio oleh ItsAlphaNeon",
+            "Suara: GeneralUser GS oleh S. Christian Collins",
+        ] {
+            put(ui, band(m.u(LINE_H)), credit, FontSize::Pt10, faint);
+        }
+
+        band(pad);
+        let at = band(m.u(BUTTON_H));
+        ui.painter().rect_filled(at, pad / 2.0, accent);
+        let dark = Color32::from_rgb(43, 22, 6);
+        label(ui, cx, at, "Log perubahan", FontSize::Pt10, Align2::CENTER_CENTER, dark);
+        if ui.interact(at, id.with("log"), Sense::click()).clicked() {
             let url = "https://github.com/paijhopresent-commits/honeydew/commits/main";
             action = Some(MainMenuAction::OpenLink(url.to_owned()));
         }
