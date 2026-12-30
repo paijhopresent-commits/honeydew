@@ -13,6 +13,8 @@ pub enum AddChannelPick {
     Plugin(&'static str),
     /// Vexora: a SoundFont Player channel on GeneralUser GS; the General MIDI program it starts on.
     FoxRompler(u16),
+    /// Vexora: shows or hides the dancing fox ([`crate::ui::fox_dance`]).
+    FoxDance,
 }
 
 /// Channel and synth kinds, followed by installed instrument plugins.
@@ -50,9 +52,10 @@ pub fn add_channel_menu() -> Vec<PopupItem<AddChannelPick>> {
         ("Fox Brass", 61),
         ("Fox Guitar", 25),
     ];
-    for (row, (label, program)) in fox.into_iter().enumerate() {
+    for (row, &(label, program)) in fox.iter().enumerate() {
         items.push(PopupItem::new(AddChannelPick::FoxRompler(program), 3, row + 1, label));
     }
+    items.push(PopupItem::new(AddChannelPick::FoxDance, 3, fox.len() + 1, "Fox Dance"));
     items.push(PopupItem::header(2, 0, "Plugins:"));
     let bundled = (plugins::builtin::all().iter())
         .filter(|p| p.instrument())
