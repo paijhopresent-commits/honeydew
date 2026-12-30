@@ -2028,6 +2028,10 @@ impl HoneydewApp {
                 player.file.custom_data = Some(blob);
             }
         }
+        // Fox FX: every preset but the bass starts with the Reverb (module type 32) after the player.
+        if program != 38 {
+            self.song.channels[at].rack.add(32);
+        }
         self.song_edited(SongEdit::Final, tick);
     }
 
