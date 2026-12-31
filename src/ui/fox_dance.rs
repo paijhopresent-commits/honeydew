@@ -13,7 +13,7 @@ use crate::ui::UiCtx;
 const ORANGE: Color32 = Color32::from_rgb(255, 138, 61);
 const DARK: Color32 = Color32::from_rgb(28, 29, 32);
 
-/// The sheets, in [`DANCES`]' order: four frames across and four down.
+/// The sheets, in [`DANCES`]' order: [`ACROSS`] frames a row.
 const SHEETS: [&[u8]; 8] = [
     include_bytes!("fox3d_0.png"),
     include_bytes!("fox3d_1.png"),
@@ -26,8 +26,9 @@ const SHEETS: [&[u8]; 8] = [
 ];
 /// The fox at rest, one frame.
 const IDLE: &[u8] = include_bytes!("fox3d_diam.png");
-const FRAMES: usize = 16;
+const FRAMES: usize = 32;
 const ACROSS: usize = 4;
+const DOWN: usize = FRAMES / ACROSS;
 
 /// The dances, by name. The mix plays them all in turn, [`BEATS_PER_DANCE`] beats each.
 const DANCES: [&str; 8] = [
@@ -38,8 +39,8 @@ const BEATS_PER_DANCE: f64 = 8.0;
 const SIZES: (f32, f32, f32) = (2.0, 3.0, 7.0);
 
 /// A frame's width and height in its sheet, in pixels.
-const FRAME_W: f32 = 356.0;
-const FRAME_H: f32 = 344.0;
+const FRAME_W: f32 = 296.0;
+const FRAME_H: f32 = 310.0;
 
 /// A frame's proportions.
 const BOX: Vec2 = vec2(FRAME_W, FRAME_H);
@@ -295,12 +296,12 @@ fn draw(painter: &Painter, rect: Rect, dance: usize, beat: Option<f64>, now: f64
     let (index, uv, rect) = match beat {
         Some(beat) => {
             let frame = frame_at(beat);
-            let cell = 1.0 / ACROSS as f32;
+            let cell = vec2(1.0 / ACROSS as f32, 1.0 / DOWN as f32);
             let corner = pos2(
-                (frame % ACROSS) as f32 * cell,
-                (frame / ACROSS) as f32 * cell,
+                (frame % ACROSS) as f32 * cell.x,
+                (frame / ACROSS) as f32 * cell.y,
             );
-            (dance, Rect::from_min_size(corner, Vec2::splat(cell)), rect)
+            (dance, Rect::from_min_size(corner, cell), rect)
         }
         None => {
             let breath = (now * 2.0).sin() as f32 * 0.008 * rect.height();
@@ -325,7 +326,7 @@ mod tests {
             let image = decode(bytes).unwrap();
             assert_eq!(
                 image.size,
-                [FRAME_W as usize * ACROSS, FRAME_H as usize * ACROSS]
+                [FRAME_W as usize * ACROSS, FRAME_H as usize * DOWN]
             );
         }
         let idle = decode(IDLE).unwrap();
