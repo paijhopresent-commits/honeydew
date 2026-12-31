@@ -91,6 +91,7 @@ public final class HoneydewActivity extends NativeActivity {
         onDisplayDpi(getResources().getDisplayMetrics().xdpi);
         super.onCreate(state);
         hideSystemBars();
+        if (!allFiles()) getWindow().getDecorView().post(this::offerAllFiles);
         getSystemService(AudioManager.class).registerAudioDeviceCallback(outputs, null);
         // Back goes to the app (Android 13 and up; older ones send it as a key): it closes the topmost message, popup
         // or panel, and with none open it asks "Exit Honeydew?" (#147; see quit). Without it Android 16 left the app
@@ -99,6 +100,18 @@ public final class HoneydewActivity extends NativeActivity {
             getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
                     android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, HoneydewActivity::onBack);
         }
+    }
+
+    // Asked at each start until the app has All files access: without it a song's samples elsewhere on the phone
+    // can't be found.
+    private void offerAllFiles() {
+        if (isFinishing()) return;
+        new AlertDialog.Builder(this)
+                .setTitle("Izinkan akses semua file")
+                .setMessage("Supaya sampel lagu bisa ditemukan otomatis, izinkan aplikasi membaca file di HP.")
+                .setPositiveButton("Izinkan", (dialog, which) -> askAllFiles())
+                .setNegativeButton("Nanti", null)
+                .show();
     }
 
     // Wired, USB or Bluetooth headphones. A Bluetooth headset's own mic needs a call link (SCO), so recording keeps
