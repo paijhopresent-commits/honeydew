@@ -462,6 +462,10 @@ impl HoneydewApp {
         let mut app = Self {
             theme: settings.theme(),
             routing: storage.as_deref().map(Routing::load).unwrap_or_default(),
+            fox_dance: storage
+                .as_deref()
+                .map(crate::ui::fox_dance::FoxDance::load)
+                .unwrap_or_default(),
             settings_saved: settings.clone(),
             settings,
             storage,
@@ -2968,6 +2972,14 @@ impl HoneydewApp {
                 tick as f64 / f64::from(crate::song::PPQ)
             });
         self.fox_dance.show(ctx, &cx, beat, self.now);
+        // Kept once the finger is up, so that a drag writes once; flushed as the settings are.
+        if !ctx.input(|i| i.pointer.any_down())
+            && let Some(storage) = self.storage.as_deref_mut()
+            && self.fox_dance.keep(storage)
+        {
+            self.settings_unflushed = true;
+            ctx.request_repaint();
+        }
         if let Some(started) = started {
             let work = started.elapsed().as_secs_f64();
             let (p, at) = (
