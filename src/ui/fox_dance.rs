@@ -172,8 +172,13 @@ impl FoxDance {
     pub fn show(&mut self, ctx: &Context, cx: &UiCtx, beat: Option<f64>, now: f64) {
         if self.on {
             self.fox(ctx, cx, beat, now);
-            // It moves with no input too.
-            ctx.request_repaint_after_secs(1.0 / 30.0);
+            // It moves with no input too: every screen frame while the song plays, so that none of its own is
+            // skipped.
+            if beat.is_some() {
+                ctx.request_repaint();
+            } else {
+                ctx.request_repaint_after_secs(1.0 / 30.0);
+            }
         }
         if self.panel {
             self.side_panel(ctx, cx);
@@ -191,6 +196,11 @@ impl FoxDance {
             pos = aside(Rect::from_min_size(pos, size), self.panel_rect(ctx), screen);
         }
         let dance = self.dance_at(beat);
+        // The mix's next sheet is ready before its turn.
+        if self.dance.is_none() {
+            let next = (dance + 1) % DANCES.len();
+            prefetch(ctx, DANCES[next], SHEETS[next]);
+        }
         Area::new(id)
             .order(Order::Middle)
             .fixed_pos(pos)
@@ -477,6 +487,19 @@ fn picture(ctx: &Context, name: &str, bytes: &[u8]) -> Option<TextureHandle> {
     );
     ctx.data_mut(|d| d.insert_temp(id, texture.clone()));
     Some(texture)
+}
+
+/// [`picture`] on a thread of its own, once: decoding a sheet on the screen's thread would stall a frame.
+fn prefetch(ctx: &Context, name: &'static str, bytes: &'static [u8]) {
+    let asked = Id::new(("fox dance asked", name));
+    if ctx.data_mut(|d| std::mem::replace(d.get_temp_mut_or_default::<bool>(asked), true)) {
+        return;
+    }
+    let ctx = ctx.clone();
+    // Without a thread it is decoded when it first shows.
+    let _ = std::thread::Builder::new().spawn(move || {
+        picture(&ctx, name, bytes);
+    });
 }
 
 fn decode(bytes: &[u8]) -> Option<ColorImage> {
