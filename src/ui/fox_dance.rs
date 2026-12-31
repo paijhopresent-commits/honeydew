@@ -1,17 +1,24 @@
 //! Vexora: Fox Dance, a little fox of our own that dances to the song's tempo. It floats over the screen: a drag
-//! moves it, a tap opens its panel on the right (on and off, size, dance). It plays pictures of our own 3D fox,
+//! moves it, a tap opens its panel, a small window that moves too (on and off, size, dance). It plays pictures of our own 3D fox,
 //! one sheet of [`FRAMES`] frames a dance, each a loop two beats long.
 
 use eframe::egui::{
-    Align2, Area, Color32, ColorImage, Context, Id, Order, Painter, Pos2, Rect, Sense, Stroke,
-    TextureHandle, TextureOptions, Ui, Vec2, pos2, vec2,
+    Align2, Area, Color32, ColorImage, Context, FontId, Id, Order, Painter, Pos2, Rect, Sense,
+    Stroke, StrokeKind, TextureHandle, TextureOptions, Ui, Vec2, pos2, vec2,
 };
 
 use crate::metrics::FontSize;
 use crate::ui::UiCtx;
 
 const ORANGE: Color32 = Color32::from_rgb(255, 138, 61);
-const DARK: Color32 = Color32::from_rgb(28, 29, 32);
+const BACK: Color32 = Color32::from_rgb(30, 31, 35);
+const CARD: Color32 = Color32::from_rgb(44, 46, 52);
+const CHOSEN: Color32 = Color32::from_rgb(86, 54, 36);
+const RAIL: Color32 = Color32::from_rgb(70, 72, 80);
+const GREY: Color32 = Color32::from_rgb(146, 148, 156);
+const WHITE: Color32 = Color32::from_rgb(236, 236, 240);
+/// The panel's size in its own units.
+const PANEL: Vec2 = vec2(480.0, 690.0);
 
 /// The sheets, in [`DANCES`]' order: [`ACROSS`] frames a row.
 const SHEETS: [&[u8]; 8] = [
@@ -26,6 +33,8 @@ const SHEETS: [&[u8]; 8] = [
 ];
 /// The fox at rest, one frame.
 const IDLE: &[u8] = include_bytes!("fox3d_diam.png");
+/// A small picture of each dance, four across and two down.
+const THUMBS: &[u8] = include_bytes!("fox3d_ikon.png");
 const FRAMES: usize = 32;
 const ACROSS: usize = 4;
 const DOWN: usize = FRAMES / ACROSS;
@@ -58,6 +67,8 @@ pub struct FoxDance {
     dance: Option<usize>,
     /// Where it was dragged, as a share of the room the window leaves it.
     at: Option<Vec2>,
+    /// Where its panel was dragged, likewise.
+    panel_at: Option<Vec2>,
 }
 
 impl Default for FoxDance {
@@ -68,6 +79,7 @@ impl Default for FoxDance {
             size: SIZES.1,
             dance: None,
             at: None,
+            panel_at: None,
         }
     }
 }
@@ -103,7 +115,10 @@ impl FoxDance {
         let height = cx.m.u(self.size).min(screen.height() * 0.7);
         let size = vec2(height * BOX.x / BOX.y, height);
         let room = (screen.size() - size).max(Vec2::splat(1.0));
-        let pos = screen.min + room * self.at.unwrap_or(vec2(0.6, 0.5));
+        let mut pos = screen.min + room * self.at.unwrap_or(vec2(0.6, 0.5));
+        if self.panel {
+            pos = aside(Rect::from_min_size(pos, size), self.panel_rect(ctx), screen);
+        }
         let dance = self.dance_at(beat);
         Area::new(id)
             .order(Order::Middle)
@@ -122,144 +137,229 @@ impl FoxDance {
             });
     }
 
-    /// The panel on the right, in the rack's colours.
-    fn side_panel(&mut self, ctx: &Context, cx: &UiCtx) {
+    /// Where the panel is: its own unit, `k`, is a 1080th of the screen's height.
+    fn panel_rect(&self, ctx: &Context) -> Rect {
         let screen = ctx.content_rect();
-        // Short screens get a smaller unit, so that all of it fits.
-        let u = cx.m.u(1.0).min(screen.height() / 12.5);
-        let size = vec2(8.0 * u, 11.25 * u);
-        let pos = pos2(screen.right() - size.x, screen.top());
+        let size = PANEL * (screen.height() / 1080.0);
+        let room = (screen.size() - size).max(Vec2::splat(1.0));
+        Rect::from_min_size(
+            screen.min + room * self.panel_at.unwrap_or(vec2(0.985, 0.33)),
+            size,
+        )
+    }
+
+    fn side_panel(&mut self, ctx: &Context, cx: &UiCtx) {
+        let rect = self.panel_rect(ctx);
         Area::new(Id::new("fox dance panel"))
             .order(Order::Middle)
-            .fixed_pos(pos)
+            .fixed_pos(rect.min)
             .show(ctx, |ui| {
-                let rect = Rect::from_min_size(pos, size);
                 // Takes the taps that would reach the screen under it.
                 ui.allocate_rect(rect, Sense::click_and_drag());
-                self.controls(ui, cx, rect, u);
+                self.controls(ui, cx, rect);
             });
     }
 
-    fn controls(&mut self, ui: &mut Ui, cx: &UiCtx, rect: Rect, u: f32) {
-        let c = &cx.theme.colors;
-        let (back, fill, text, on_orange) = (
-            c.background.to_color32(),
-            c.module_fill.to_color32(),
-            c.text.to_color32(),
-            DARK,
-        );
-        let font = cx.m.font_id(FontSize::Pt10);
-        let painter = ui.painter().clone();
-        painter.rect_filled(rect, 0.0, back);
-        painter.line_segment(
-            [rect.left_top(), rect.left_bottom()],
-            Stroke::new(2.0_f32, ORANGE),
-        );
-        let inner = rect.shrink(0.25 * u);
-        let row = |top: f32, height: f32| {
-            Rect::from_min_size(
-                pos2(inner.left(), inner.top() + top * u),
-                vec2(inner.width(), height * u),
-            )
+    /// Everything in the panel, laid out in [`PANEL`]'s units.
+    fn controls(&mut self, ui: &mut Ui, cx: &UiCtx, rect: Rect) {
+        let screen = ui.ctx().content_rect();
+        let k = rect.width() / PANEL.x;
+        let at = |x: f32, y: f32, w: f32, h: f32| {
+            Rect::from_min_size(rect.min + vec2(x, y) * k, vec2(w, h) * k)
         };
-        let button = |ui: &mut Ui, r: Rect, name: &str, fill: Color32, text: Color32| {
-            ui.painter().rect_filled(r, 0.2 * u, fill);
-            ui.painter()
-                .text(r.center(), Align2::CENTER_CENTER, name, font.clone(), text);
-            ui.interact(r, Id::new(("fox dance button", name)), Sense::click())
-                .clicked()
+        let family = cx.m.font_id(FontSize::Pt10).family;
+        let painter = ui.painter().clone();
+        let text = |r: Rect, align: Align2, words: &str, size: f32, color: Color32| {
+            painter.text(
+                align.pos_in_rect(&r),
+                align,
+                words,
+                FontId::new(size * k, family.clone()),
+                color,
+            );
         };
 
-        // Title, with `>` to close the panel.
-        let title = row(0.0, 1.25);
-        painter.rect_filled(title, 0.25 * u, ORANGE);
-        painter.text(
-            title.center(),
-            Align2::CENTER_CENTER,
-            "Fox Dance",
-            font.clone(),
-            on_orange,
+        painter.rect(
+            rect,
+            28.0 * k,
+            BACK,
+            Stroke::new(3.0 * k, ORANGE),
+            StrokeKind::Inside,
         );
-        let close = Rect::from_min_size(title.min, vec2(1.5 * u, title.height()));
-        if button(ui, close, ">", ORANGE, on_orange) {
+
+        // The head moves the panel; the cross closes it.
+        let head = ui.interact(
+            at(0.0, 0.0, PANEL.x, 88.0),
+            Id::new("fox dance head"),
+            Sense::drag(),
+        );
+        if head.dragged() {
+            let room = (screen.size() - rect.size()).max(Vec2::splat(1.0));
+            let moved = rect.min + head.drag_delta() - screen.min;
+            self.panel_at = Some((moved / room).clamp(Vec2::ZERO, Vec2::splat(1.0)));
+        }
+        painter.rect_filled(at(210.0, 9.0, 60.0, 6.0), 3.0 * k, GREY);
+        painter.rect_filled(at(14.0, 22.0, 56.0, 56.0), 16.0 * k, CHOSEN);
+        if let Some(idle) = picture(ui.ctx(), "diam", IDLE) {
+            // The head of the resting fox.
+            let uv = Rect::from_min_max(pos2(0.1, 0.0), pos2(0.9, 0.64));
+            painter.image(idle.id(), at(18.0, 28.0, 48.0, 40.0), uv, Color32::WHITE);
+        }
+        text(
+            at(84.0, 22.0, 300.0, 56.0),
+            Align2::LEFT_CENTER,
+            "Fox Dance",
+            30.0,
+            WHITE,
+        );
+        let close = at(412.0, 24.0, 52.0, 52.0);
+        painter.circle_filled(close.center(), 26.0 * k, CARD);
+        for arm in [vec2(9.0, 9.0), vec2(9.0, -9.0)] {
+            painter.line_segment(
+                [close.center() - arm * k, close.center() + arm * k],
+                Stroke::new(4.0 * k, WHITE),
+            );
+        }
+        if ui
+            .interact(close, Id::new("fox dance close"), Sense::click())
+            .clicked()
+        {
             self.panel = false;
         }
 
-        let active = row(1.5, 1.25);
-        let (label, colour, ink) = if self.on {
-            ("Aktif: NYALA", ORANGE, on_orange)
-        } else {
-            ("Aktif: MATI", fill, text)
-        };
-        if button(ui, active, label, colour, ink) {
+        // On and off, and the size.
+        painter.rect_filled(at(14.0, 90.0, 452.0, 116.0), 18.0 * k, CARD);
+        text(
+            at(32.0, 100.0, 200.0, 40.0),
+            Align2::LEFT_CENTER,
+            "Tampilkan",
+            23.0,
+            WHITE,
+        );
+        let switch = ui.interact(
+            at(32.0, 92.0, 420.0, 56.0),
+            Id::new("fox dance on"),
+            Sense::click(),
+        );
+        if switch.clicked() {
             self.on = !self.on;
         }
+        let track = at(376.0, 100.0, 72.0, 40.0);
+        painter.rect_filled(track, 20.0 * k, if self.on { ORANGE } else { RAIL });
+        let knob = if self.on { 428.0 } else { 396.0 };
+        painter.circle_filled(rect.min + vec2(knob, 120.0) * k, 16.0 * k, Color32::WHITE);
 
-        // Size: a slider.
-        let head = row(3.0, 0.75);
-        painter.text(
-            head.left_center(),
+        text(
+            at(32.0, 154.0, 100.0, 40.0),
             Align2::LEFT_CENTER,
             "Ukuran",
-            font.clone(),
-            text,
+            23.0,
+            WHITE,
         );
-        let slider = row(3.75, 1.0);
-        let track = slider.shrink2(vec2(0.4 * u, 0.0));
-        let drag = ui.interact(slider, Id::new("fox dance size"), Sense::click_and_drag());
+        let rail = at(140.0, 170.0, 232.0, 8.0);
+        let drag = ui.interact(
+            at(128.0, 150.0, 256.0, 50.0),
+            Id::new("fox dance size"),
+            Sense::click_and_drag(),
+        );
         let (small, _, big) = SIZES;
         if let Some(p) = drag
             .interact_pointer_pos()
             .filter(|_| drag.dragged() || drag.clicked())
         {
-            let share = ((p.x - track.left()) / track.width()).clamp(0.0, 1.0);
+            let share = ((p.x - rail.left()) / rail.width()).clamp(0.0, 1.0);
             self.size = small + share * (big - small);
         }
-        let knob = pos2(
-            track.left() + track.width() * (self.size - small) / (big - small),
-            track.center().y,
+        let share = (self.size - small) / (big - small);
+        let knob = pos2(rail.left() + rail.width() * share, rail.center().y);
+        painter.rect_filled(rail, 4.0 * k, RAIL);
+        painter.rect_filled(
+            Rect::from_min_max(rail.min, pos2(knob.x, rail.max.y)),
+            4.0 * k,
+            ORANGE,
         );
-        painter.line_segment(
-            [track.left_center(), track.right_center()],
-            Stroke::new(0.2 * u, fill),
+        painter.circle(knob, 12.0 * k, Color32::WHITE, Stroke::new(5.0 * k, ORANGE));
+        let percent = format!("{:.0}%", share * 100.0);
+        text(
+            at(348.0, 154.0, 100.0, 40.0),
+            Align2::RIGHT_CENTER,
+            &percent,
+            22.0,
+            ORANGE,
         );
-        painter.line_segment([track.left_center(), knob], Stroke::new(0.2 * u, ORANGE));
-        painter.circle_filled(knob, 0.3 * u, ORANGE);
 
-        // The dances, two a row, then the mix.
-        let head = row(4.9, 0.75);
-        painter.text(
-            head.left_center(),
-            Align2::LEFT_CENTER,
-            "Gaya joget",
-            font.clone(),
-            text,
-        );
-        let gap = 0.15 * u;
-        for (i, name) in DANCES.iter().enumerate() {
-            let line = row(5.75 + (i / 2) as f32 * 1.05, 0.9);
-            let half = (line.width() - gap) / 2.0;
-            let left = line.left() + (i % 2) as f32 * (half + gap);
-            let r = Rect::from_min_size(pos2(left, line.top()), vec2(half, line.height()));
-            let chosen = self.dance == Some(i);
-            let (colour, ink) = if chosen {
-                (ORANGE, on_orange)
+        // The dances and the mix, three a row, each with its picture.
+        let thumbs = picture(ui.ctx(), "ikon", THUMBS);
+        let thumb = |index: usize, centre: (f32, f32), height: f32| {
+            if let Some(thumbs) = &thumbs {
+                let corner = pos2((index % 4) as f32 / 4.0, (index / 4) as f32 / 2.0);
+                let width = height * 148.0 / 155.0;
+                painter.image(
+                    thumbs.id(),
+                    at(
+                        centre.0 - width / 2.0,
+                        centre.1 - height / 2.0,
+                        width,
+                        height,
+                    ),
+                    Rect::from_min_size(corner, vec2(0.25, 0.5)),
+                    Color32::WHITE,
+                );
+            }
+        };
+        for i in 0..=DANCES.len() {
+            let (x, y) = (
+                14.0 + (i % 3) as f32 * 153.0,
+                218.0 + (i / 3) as f32 * 155.0,
+            );
+            // The one past the dances is the mix.
+            let dance = (i < DANCES.len()).then_some(i);
+            let chosen = self.dance == dance;
+            let tile = at(x, y, 146.0, 148.0);
+            let (fill, edge, ink) = if chosen {
+                (CHOSEN, Stroke::new(3.0 * k, ORANGE), ORANGE)
             } else {
-                (fill, text)
+                (CARD, Stroke::NONE, WHITE)
             };
-            if button(ui, r, name, colour, ink) {
-                self.dance = Some(i);
+            painter.rect(tile, 18.0 * k, fill, edge, StrokeKind::Inside);
+            match dance {
+                Some(i) => thumb(i, (x + 73.0, y + 60.0), 108.0),
+                None => {
+                    thumb(3, (x + 43.0, y + 64.0), 76.0);
+                    thumb(2, (x + 103.0, y + 64.0), 76.0);
+                    thumb(0, (x + 73.0, y + 64.0), 96.0);
+                }
+            }
+            let name = dance.map_or("Mix", |i| DANCES[i]);
+            text(
+                at(x, y + 112.0, 146.0, 32.0),
+                Align2::CENTER_CENTER,
+                name,
+                21.0,
+                ink,
+            );
+            if ui
+                .interact(tile, Id::new(("fox dance tile", i)), Sense::click())
+                .clicked()
+            {
+                self.dance = dance;
             }
         }
-        let (colour, ink) = if self.dance.is_none() {
-            (ORANGE, on_orange)
-        } else {
-            (fill, text)
-        };
-        if button(ui, row(9.95, 0.9), "Mix (semua gaya)", colour, ink) {
-            self.dance = None;
-        }
     }
+}
+
+/// Where the fox shows while the panel is open: beside it rather than under it.
+fn aside(fox: Rect, panel: Rect, screen: Rect) -> Pos2 {
+    if !fox.intersects(panel) {
+        return fox.min;
+    }
+    let left = panel.left() - fox.width();
+    let x = if left >= screen.left() {
+        left
+    } else {
+        panel.right().min(screen.right() - fox.width())
+    };
+    pos2(x, fox.top())
 }
 
 /// The frame of the two beat loop at `beat`.
@@ -267,14 +367,17 @@ fn frame_at(beat: f64) -> usize {
     (beat.rem_euclid(2.0) * FRAMES as f64 / 2.0) as usize % FRAMES
 }
 
-/// A sheet as a texture, decoded the first time it shows and kept in egui's memory.
-fn sheet(ctx: &Context, index: usize) -> Option<TextureHandle> {
-    let id = Id::new(("fox dance sheet", index));
+/// A picture as a texture, decoded the first time it shows and kept in egui's memory.
+fn picture(ctx: &Context, name: &str, bytes: &[u8]) -> Option<TextureHandle> {
+    let id = Id::new(("fox dance picture", name));
     if let Some(texture) = ctx.data(|d| d.get_temp::<TextureHandle>(id)) {
         return Some(texture);
     }
-    let image = decode(SHEETS.get(index).copied().unwrap_or(IDLE))?;
-    let texture = ctx.load_texture(format!("fox {index}"), image, TextureOptions::LINEAR);
+    let texture = ctx.load_texture(
+        format!("fox {name}"),
+        decode(bytes)?,
+        TextureOptions::LINEAR,
+    );
     ctx.data_mut(|d| d.insert_temp(id, texture.clone()));
     Some(texture)
 }
@@ -311,7 +414,11 @@ fn draw(painter: &Painter, rect: Rect, dance: usize, beat: Option<f64>, now: f64
             (SHEETS.len(), whole, tall)
         }
     };
-    if let Some(texture) = sheet(painter.ctx(), index) {
+    let (name, bytes) = match SHEETS.get(index) {
+        Some(&bytes) => (DANCES[index], bytes),
+        None => ("diam", IDLE),
+    };
+    if let Some(texture) = picture(painter.ctx(), name, bytes) {
         painter.image(texture.id(), rect, uv, Color32::WHITE);
     }
 }
@@ -331,6 +438,16 @@ mod tests {
         }
         let idle = decode(IDLE).unwrap();
         assert_eq!(idle.size, [FRAME_W as usize, FRAME_H as usize]);
+    }
+
+    #[test]
+    fn the_fox_steps_aside_of_the_panel() {
+        let screen = Rect::from_min_size(Pos2::ZERO, vec2(800.0, 400.0));
+        let panel = Rect::from_min_size(pos2(600.0, 50.0), vec2(180.0, 260.0));
+        let under = Rect::from_min_size(pos2(650.0, 100.0), vec2(90.0, 100.0));
+        assert_eq!(aside(under, panel, screen), pos2(510.0, 100.0));
+        let clear = Rect::from_min_size(pos2(100.0, 100.0), vec2(90.0, 100.0));
+        assert_eq!(aside(clear, panel, screen), clear.min);
     }
 
     #[test]
