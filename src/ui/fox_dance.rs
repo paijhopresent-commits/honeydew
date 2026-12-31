@@ -7,6 +7,8 @@ use eframe::egui::{
     Stroke, StrokeKind, TextureHandle, TextureOptions, Ui, Vec2, pos2, vec2,
 };
 
+use serde::{Deserialize, Serialize};
+
 use crate::metrics::FontSize;
 use crate::ui::UiCtx;
 
@@ -54,7 +56,35 @@ const FRAME_H: f32 = 310.0;
 /// A frame's proportions.
 const BOX: Vec2 = vec2(FRAME_W, FRAME_H);
 
-/// The fox and its panel, kept while the app runs.
+/// The storage key of what is kept of [`FoxDance`].
+const KEY: &str = "vexora_fox_dance";
+/// How long, in beats, the fox ducks on each side of a change of dance in the mix.
+const DUCK: f64 = 0.3;
+
+/// What the next start of the app gets back.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+struct Saved {
+    on: bool,
+    size: f32,
+    dance: Option<usize>,
+    at: Option<[f32; 2]>,
+    panel_at: Option<[f32; 2]>,
+}
+
+impl Default for Saved {
+    fn default() -> Self {
+        Self {
+            on: false,
+            size: SIZES.1,
+            dance: None,
+            at: None,
+            panel_at: None,
+        }
+    }
+}
+
+/// The fox and its panel.
 #[derive(Clone, Copy, Debug)]
 pub struct FoxDance {
     /// The fox is on screen.
@@ -69,6 +99,8 @@ pub struct FoxDance {
     at: Option<Vec2>,
     /// Where its panel was dragged, likewise.
     panel_at: Option<Vec2>,
+    /// What the storage holds.
+    kept: Saved,
 }
 
 impl Default for FoxDance {
@@ -80,11 +112,50 @@ impl Default for FoxDance {
             dance: None,
             at: None,
             panel_at: None,
+            kept: Saved::default(),
         }
     }
 }
 
 impl FoxDance {
+    /// The fox as `storage` kept it, its panel closed. Anything out of range is brought back into it.
+    pub fn load(storage: &dyn eframe::Storage) -> Self {
+        let kept: Saved = storage
+            .get_string(KEY)
+            .and_then(|json| serde_json::from_str(&json).ok())
+            .unwrap_or_default();
+        let share = |v: [f32; 2]| Vec2::from(v).clamp(Vec2::ZERO, Vec2::splat(1.0));
+        Self {
+            on: kept.on,
+            panel: false,
+            size: kept.size.clamp(SIZES.0, SIZES.2),
+            dance: kept.dance.filter(|&i| i < DANCES.len()),
+            at: kept.at.map(share),
+            panel_at: kept.panel_at.map(share),
+            kept,
+        }
+    }
+
+    /// Writes what changed into `storage`; false when nothing had.
+    pub fn keep(&mut self, storage: &mut dyn eframe::Storage) -> bool {
+        let now = Saved {
+            on: self.on,
+            size: self.size,
+            dance: self.dance,
+            at: self.at.map(Into::into),
+            panel_at: self.panel_at.map(Into::into),
+        };
+        if now == self.kept {
+            return false;
+        }
+        let Ok(json) = serde_json::to_string(&now) else {
+            return false;
+        };
+        storage.set_string(KEY, json);
+        self.kept = now;
+        true
+    }
+
     /// The add menu's `Fox Dance`: the fox comes on with its panel.
     pub fn open(&mut self) {
         self.on = true;
@@ -133,7 +204,11 @@ impl FoxDance {
                 if body.clicked() {
                     self.panel = true;
                 }
-                draw(ui.painter(), rect, dance, beat, now);
+                let shown = match beat {
+                    Some(beat) if self.dance.is_none() => ducked(rect, duck(beat)),
+                    _ => rect,
+                };
+                draw(ui.painter(), shown, dance, beat, now);
             });
     }
 
@@ -348,6 +423,28 @@ impl FoxDance {
     }
 }
 
+/// How tall the fox is at `beat` of the mix: it ducks as one dance gives way to the next, and springs back.
+fn duck(beat: f64) -> f32 {
+    let into = beat.rem_euclid(BEATS_PER_DANCE);
+    // The song's start changes from no dance.
+    let apart = if beat < BEATS_PER_DANCE / 2.0 {
+        DUCK
+    } else {
+        into.min(BEATS_PER_DANCE - into)
+    };
+    let near = (1.0 - apart / DUCK).max(0.0) as f32;
+    1.0 - 0.3 * near * near
+}
+
+/// `rect` squashed to `tall` of its height, wider for it, its feet where they were.
+fn ducked(rect: Rect, tall: f32) -> Rect {
+    let size = vec2(rect.width() / tall.sqrt(), rect.height() * tall);
+    Rect::from_min_size(
+        pos2(rect.center().x - size.x / 2.0, rect.bottom() - size.y),
+        size,
+    )
+}
+
 /// Where the fox shows while the panel is open: beside it rather than under it.
 fn aside(fox: Rect, panel: Rect, screen: Rect) -> Pos2 {
     if !fox.intersects(panel) {
@@ -448,6 +545,44 @@ mod tests {
         assert_eq!(aside(under, panel, screen), pos2(510.0, 100.0));
         let clear = Rect::from_min_size(pos2(100.0, 100.0), vec2(90.0, 100.0));
         assert_eq!(aside(clear, panel, screen), clear.min);
+    }
+
+    #[test]
+    fn the_mix_ducks_only_around_a_change() {
+        assert_eq!(duck(0.0), 1.0);
+        assert_eq!(duck(4.0), 1.0);
+        assert!(duck(BEATS_PER_DANCE) < 0.75);
+        assert!(duck(BEATS_PER_DANCE - 0.1) < 1.0);
+        let rect = Rect::from_min_size(pos2(10.0, 10.0), vec2(100.0, 100.0));
+        assert_eq!(ducked(rect, 0.7).bottom(), rect.bottom());
+    }
+
+    #[test]
+    fn what_was_chosen_comes_back_and_no_change_writes_nothing() {
+        #[derive(Default)]
+        struct Store(std::collections::HashMap<String, String>);
+        impl eframe::Storage for Store {
+            fn get_string(&self, key: &str) -> Option<String> {
+                self.0.get(key).cloned()
+            }
+            fn set_string(&mut self, key: &str, value: String) {
+                self.0.insert(key.to_owned(), value);
+            }
+            fn flush(&mut self) {}
+        }
+        let mut store = Store::default();
+        let mut fox = FoxDance::load(&store);
+        assert!(!fox.keep(&mut store));
+        fox.open();
+        fox.size = 5.0;
+        fox.dance = Some(3);
+        fox.at = Some(vec2(0.2, 0.8));
+        assert!(fox.keep(&mut store));
+        let back = FoxDance::load(&store);
+        assert_eq!(
+            (back.on, back.panel, back.size, back.dance, back.at),
+            (true, false, 5.0, Some(3), Some(vec2(0.2, 0.8)))
+        );
     }
 
     #[test]
