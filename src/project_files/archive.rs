@@ -285,6 +285,29 @@ pub(crate) fn relink(song: &mut Song, map: &dyn Fn(&ContentPath) -> Option<Conte
     }
 }
 
+fn lower_name(path: &Path) -> Option<String> {
+    Some(path.file_name()?.to_string_lossy().to_lowercase())
+}
+
+/// The files under `dir`, `depth` folders down, by lower-case name; the first one of a name stays.
+fn index_files(dir: &Path, depth: u8, found: &mut std::collections::HashMap<String, PathBuf>) {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        match entry.file_type() {
+            Ok(kind) if kind.is_dir() && depth > 0 => index_files(&path, depth - 1, found),
+            Ok(kind) if kind.is_file() => {
+                if let Some(name) = lower_name(&path) {
+                    found.entry(name).or_insert(path);
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
 /// `chunks` (id, u32 size, body; a size past the end reads to the end) with the path at the start of each `ids` chunk
 /// mapped: a `ZONE`'s `char[1024]`, else a length-prefixed one. `None` when nothing changed.
 fn relink_chunks(
@@ -527,6 +550,47 @@ impl ProjectFiles {
         let name = inside.next()?;
         inside.next()?;
         Some(top.join(name))
+    }
+
+    /// Puts each missing `@L@` file of `song` where the song has it, copied from a file of the same name found in
+    /// the song's folder, the user folder or an FL Studio Mobile folder beside it (what moving it into `My Samples`
+    /// by hand does). The first of those that has it wins; the same relative path before the name alone.
+    pub(super) fn gather_missing(&mut self, song: &mut Song, song_dir: Option<&Path>) {
+        let Some(user) = self.user_dir().map(Path::to_owned) else {
+            return;
+        };
+        let missing = std::cell::RefCell::new(Vec::new());
+        relink(song, &|path| {
+            let relative = in_user_folder(path)?;
+            if !self.user_file_exists(&user.join(relative)) {
+                missing.borrow_mut().push(relative.to_owned());
+            }
+            None
+        });
+        let missing = missing.into_inner();
+        if missing.is_empty() {
+            return;
+        }
+        let flm = user.parent().map(|parent| parent.join("FL Studio Mobile"));
+        let roots: Vec<PathBuf> = [song_dir.map(Path::to_owned), Some(user.clone()), flm]
+            .into_iter()
+            .flatten()
+            .collect();
+        let mut by_name = std::collections::HashMap::new();
+        for root in &roots {
+            index_files(root, 6, &mut by_name);
+        }
+        for relative in missing {
+            let found = roots
+                .iter()
+                .map(|root| root.join(&relative))
+                .find(|file| file.is_file())
+                .or_else(|| by_name.get(&lower_name(&relative)?).cloned());
+            if let Some(bytes) = found.and_then(|file| std::fs::read(file).ok()) {
+                // A copy that fails leaves the sample missing, which the song already reports.
+                let _ = self.write_user_file(&user.join(&relative), bytes);
+            }
+        }
     }
 
     /// The song an archive extracted into `dir` gave: its `@L@` paths whose file is at the same relative path in

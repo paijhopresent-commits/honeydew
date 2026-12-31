@@ -1300,6 +1300,8 @@ impl ProjectFiles {
                     // Issue #168: a Lemon plugin's file that is not where the song has it is looked for beside it.
                     self.relink_plugin_files(&mut song, None, path.parent());
                 }
+                // Samples not where the song has them are looked for and copied there.
+                self.gather_missing(&mut song, path.parent());
                 // Each DW Sampler's program loads now, with its files.
                 crate::panels::cstm::load_dw_programs(
                     &mut song,
