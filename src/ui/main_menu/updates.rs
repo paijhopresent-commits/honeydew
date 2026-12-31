@@ -192,18 +192,51 @@ impl UpdatesTab {
             label(ui, cx, rect, s, font, Align2::LEFT_CENTER, color);
         };
 
-        band(pad);
-        let card = band(m.u(HEADER_H + LINE_H + GAP));
-        ui.painter().rect_filled(card, 0.0, fill);
-        let bar = Rect::from_min_size(card.min, vec2(pad / 2.0, card.height()));
-        ui.painter().rect_filled(bar, 0.0, accent);
-        let inner = card.shrink2(vec2(pad * 1.5, pad / 2.0));
-        let (head, sub) = inner.split_top_bottom_at_y(inner.top() + m.u(HEADER_H));
-        let version = format!("Versi {}", super::version());
-        put(ui, head, &version, FontSize::Pt12, text);
-        put(ui, sub, "New Build Release \u{b7} Vexora Studio", FontSize::Pt10, accent);
+        let soft = m.u(GAP);
+        let top_left = |ui: &Ui, rect: Rect, s: &str, font, color| {
+            label(ui, cx, rect, s, font, Align2::LEFT_CENTER, color);
+        };
 
-        // Two counts of the installed library.
+        band(pad);
+        let hero = band(m.u(3.25)).shrink2(vec2(pad, 0.0));
+        ui.painter()
+            .rect_filled(hero, soft, Color32::from_rgb(88, 54, 36));
+        let inner = hero.shrink2(vec2(pad * 2.0, pad));
+        let line_at = |from: f32, h: f32| {
+            Rect::from_x_y_ranges(inner.x_range(), inner.top() + from..=inner.top() + from + h)
+        };
+        let cream = Color32::from_rgb(244, 240, 236);
+        let version = format!("Versi {}", super::version());
+        top_left(ui, line_at(0.0, m.u(1.25)), &version, FontSize::Pt18, cream);
+        let release = "New Build Release \u{b7} Vexora Studio";
+        top_left(
+            ui,
+            line_at(m.u(1.25), m.u(0.75)),
+            release,
+            FontSize::Pt10,
+            accent,
+        );
+        let motto = "Buat lagu, lalu joget bareng si rubah.";
+        let motto_color = cream.gamma_multiply(0.75);
+        top_left(
+            ui,
+            line_at(m.u(2.0), m.u(0.75)),
+            motto,
+            FontSize::Pt8,
+            motto_color,
+        );
+        if let Some(fox) = crate::ui::fox_dance::hero_picture(ui.ctx()) {
+            let h = hero.height() - pad;
+            let size = vec2(h * 296.0 / 310.0, h);
+            let at = Rect::from_min_size(
+                pos2(hero.right() - size.x - pad, hero.top() + pad / 2.0),
+                size,
+            );
+            let uv = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
+            ui.painter().image(fox.id(), at, uv, Color32::WHITE);
+        }
+
+        // Two counts of the sound library and one of the dances.
         let (programs, packs) = match crate::content::factory().bundle.as_deref() {
             Some(bundle) => {
                 let all = bundle.index.entries.len();
@@ -214,36 +247,102 @@ impl UpdatesTab {
             }
             None => ("-".to_owned(), "-".to_owned()),
         };
-        band(pad);
-        let row = band(m.u(HEADER_H + LINE_H + GAP));
-        let half = (row.width() - pad) / 2.0;
-        for (i, (number, name)) in [(programs, "Instrumen"), (packs, "Paket sampel")]
-            .into_iter()
-            .enumerate()
-        {
+        band(soft);
+        let row = band(m.u(1.75)).shrink2(vec2(pad, 0.0));
+        let third = (row.width() - soft * 2.0) / 3.0;
+        let dances = crate::ui::fox_dance::dance_count().to_string();
+        let counts = [
+            (programs, "Instrumen"),
+            (packs, "Paket sampel"),
+            (dances, "Gaya joget"),
+        ];
+        for (i, (number, name)) in counts.into_iter().enumerate() {
             let at = Rect::from_min_size(
-                row.min + vec2(i as f32 * (half + pad), 0.0),
-                vec2(half, row.height()),
+                row.min + vec2(i as f32 * (third + soft), 0.0),
+                vec2(third, row.height()),
             );
-            ui.painter().rect_filled(at, pad / 2.0, fill);
-            let inner = at.shrink2(vec2(pad, pad / 2.0));
-            let (top, bottom) = inner.split_top_bottom_at_y(inner.top() + m.u(HEADER_H));
-            put(ui, top, &number, FontSize::Pt12, text);
-            put(ui, bottom, name, FontSize::Pt10, faint);
+            ui.painter().rect_filled(at, soft, fill);
+            let inner = at.shrink2(vec2(pad, soft / 2.0));
+            let (upper, lower) = inner.split_top_bottom_at_fraction(0.6);
+            label(
+                ui,
+                cx,
+                upper,
+                &number,
+                FontSize::Pt18,
+                Align2::CENTER_CENTER,
+                accent,
+            );
+            label(
+                ui,
+                cx,
+                lower,
+                name,
+                FontSize::Pt8,
+                Align2::CENTER_CENTER,
+                faint,
+            );
         }
 
-        band(pad);
-        put(ui, band(m.u(HEADER_H)), "Fitur utama", FontSize::Pt10, accent);
-        for (name, about) in [
-            ("Piano Roll", "Edit nada dan rekam MIDI"),
-            ("Drums dan audio", "Drums, Audio Clip, dan rekam audio"),
-            ("Vexora Fox Rompler", "8 preset, langsung pakai"),
-            ("Efek", "Reverb, Delay, Graphic EQ, Param EQ"),
-            ("Ekspor", "WAV, MP3, FLAC, OGG, MIDI"),
-        ] {
-            put(ui, band(m.u(LINE_H)), name, FontSize::Pt10, text);
-            put(ui, band(m.u(LINE_H)), about, FontSize::Pt10, faint);
-            divider(ui, band(pad));
+        band(soft);
+        top_left(
+            ui,
+            band(m.u(HEADER_H)).shrink2(vec2(pad, 0.0)),
+            "FITUR UTAMA",
+            FontSize::Pt10,
+            accent,
+        );
+        let features = [
+            ("Piano Roll", "Edit nada, rekam MIDI", false),
+            ("Drums & Audio", "Audio Clip, rekam audio", false),
+            ("Fox Rompler", "8 preset, siap pakai", false),
+            ("Efek", "Reverb, Delay, EQ", false),
+            ("Ekspor", "WAV, MP3, FLAC, OGG, MIDI", false),
+            ("Fox Dance", "Rubah joget ikut BPM", true),
+        ];
+        for pair in features.chunks(2) {
+            let row = band(m.u(1.75)).shrink2(vec2(pad, 0.0));
+            let half = (row.width() - soft) / 2.0;
+            for (i, &(name, about, new)) in pair.iter().enumerate() {
+                let at = Rect::from_min_size(
+                    row.min + vec2(i as f32 * (half + soft), 0.0),
+                    vec2(half, row.height()),
+                );
+                ui.painter().rect_filled(at, soft, fill);
+                let bar = Rect::from_min_size(
+                    at.min + vec2(soft, soft),
+                    vec2(soft / 2.0, at.height() - soft * 2.0),
+                );
+                ui.painter().rect_filled(bar, soft / 4.0, accent);
+                // Long names and lines are cut at the card's edge.
+                let clip = ui.clip_rect();
+                ui.set_clip_rect(clip.intersect(at));
+                let inner = at.shrink2(vec2(soft, soft / 2.0));
+                let inner = Rect::from_min_max(pos2(bar.right() + soft, inner.top()), inner.max);
+                let (upper, lower) = inner.split_top_bottom_at_fraction(0.52);
+                top_left(ui, upper, name, FontSize::Pt10, text);
+                top_left(ui, lower, about, FontSize::Pt8, faint);
+                if new {
+                    let badge = Rect::from_min_size(
+                        pos2(at.right() - m.u(1.5) - soft, at.top() + soft),
+                        vec2(m.u(1.5), m.u(0.6)),
+                    );
+                    ui.painter()
+                        .rect_filled(badge, badge.height() / 2.0, accent);
+                    let dark = Color32::from_rgb(43, 22, 6);
+                    label(
+                        ui,
+                        cx,
+                        badge,
+                        "BARU",
+                        FontSize::Pt8,
+                        Align2::CENTER_CENTER,
+                        dark,
+                    );
+                }
+                ui.set_clip_rect(clip);
+            }
+            band(soft);
         }
 
         // The sound library.
@@ -279,12 +378,26 @@ impl UpdatesTab {
         let at = band(m.u(BUTTON_H));
         ui.painter().rect_filled(at, pad / 2.0, accent);
         let dark = Color32::from_rgb(43, 22, 6);
-        label(ui, cx, at, "Traktir Kopi", FontSize::Pt10, Align2::CENTER_CENTER, dark);
+        label(
+            ui,
+            cx,
+            at,
+            "Traktir Kopi",
+            FontSize::Pt10,
+            Align2::CENTER_CENTER,
+            dark,
+        );
         if ui.interact(at, id.with("kopi"), Sense::click()).clicked() {
             self.kopi = !self.kopi;
         }
         if self.kopi {
-            put(ui, band(m.u(LINE_H)), "Scan QRIS \u{b7} PAIJHO PRESENT. Terima kasih!", FontSize::Pt10, faint);
+            put(
+                ui,
+                band(m.u(LINE_H)),
+                "Scan QRIS \u{b7} PAIJHO PRESENT. Terima kasih!",
+                FontSize::Pt10,
+                faint,
+            );
             let side = m.u(10.0).min(area.width());
             let row = band(side);
             let at = Rect::from_center_size(row.center(), vec2(side, side));
