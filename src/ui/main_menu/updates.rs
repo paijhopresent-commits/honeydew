@@ -43,8 +43,10 @@ pub(super) struct UpdatesTab {
     content_h: f32,
     /// Vexora: whether "Traktir Kopi" is open.
     kopi: bool,
-    /// Vexora: the page is gliding down to the QR code.
-    to_qr: bool,
+    /// Vexora: how far the QR code is unrolled, 0 to 1 ([`UpdatesTab::unroll`]).
+    open: f32,
+    /// The scroll positions at both ends of the unrolling, closed then open.
+    glide: Option<(f32, f32)>,
 }
 
 /// The update's button label: `Install` on Android, which installs it, `Download` elsewhere.
@@ -125,6 +127,14 @@ fn notes(body: &str) -> String {
     lines.collect::<Vec<_>>().join("\n").trim().to_owned()
 }
 
+/// Vexora: how long the QR code takes to unroll.
+const UNROLL_SECS: f32 = 0.4;
+
+/// Slow at both ends, quick in the middle.
+fn ease(t: f32) -> f32 {
+    t * t * (3.0 - 2.0 * t)
+}
+
 /// Vexora: a steaming cup of coffee filling the square `at`, drawn since the fonts have no such sign.
 fn coffee(ui: &Ui, at: Rect, color: Color32) {
     let p = |x: f32, y: f32| at.min + vec2(x * at.width(), y * at.height());
@@ -170,19 +180,32 @@ impl UpdatesTab {
         if status.checking || status.update.running() || status.sounds.running() {
             ui.ctx().request_repaint_after(Duration::from_millis(250));
         }
-        // Vexora: after "Traktir Kopi" the page glides to its end; a finger on the page takes over.
-        if self.to_qr {
-            let (down, dt) = ui.input(|i| (i.pointer.any_down(), i.stable_dt.min(0.05)));
-            let end = (self.content_h - area.height()).max(0.0);
-            self.scroll += (end - self.scroll) * (1.0 - (-12.0 * dt).exp());
-            if down || (end - self.scroll).abs() < 1.0 {
-                if !down {
-                    self.scroll = end;
-                }
-                self.to_qr = false;
+        // Vexora: the QR code unrolls and rolls up over a third of a second, the page moving with it.
+        let side = m.u(10.0).min(area.width());
+        let full = m.u(LINE_H) + side;
+        let goal = if self.kopi { 1.0 } else { 0.0 };
+        if self.open != goal {
+            // A slow frame moves the animation no further than a normal one, so it never jumps.
+            let (down, dt) = ui.input(|i| (i.pointer.any_down(), i.stable_dt.min(1.0 / 30.0)));
+            let before = ease(self.open);
+            let step = dt / UNROLL_SECS;
+            self.open = if self.kopi {
+                (self.open + step).min(1.0)
+            } else {
+                (self.open - step).max(0.0)
+            };
+            let now = ease(self.open);
+            self.content_h += full * (now - before);
+            // A finger on the page takes the scrolling over.
+            if down {
+                self.glide = None;
+            } else if let Some((closed, opened)) = self.glide {
+                self.scroll = closed + (opened - closed) * now;
             }
             ui.ctx().request_repaint();
         }
+        // Decoded ahead of the tap, on a thread of its own, so the first opening does not stall.
+        crate::ui::fox_dance::prefetch(ui.ctx(), "qris", include_bytes!("qris.png"));
         let offset = scroll(
             ui,
             id.with("scroll"),
@@ -445,25 +468,48 @@ impl UpdatesTab {
         );
         if ui.interact(at, id.with("kopi"), Sense::click()).clicked() {
             self.kopi = !self.kopi;
-            self.to_qr = self.kopi;
+            // The page's height with the code rolled up: the button's end and the gap below it.
+            let closed = at.bottom() - top + m.u(GAP);
+            let end = |open: f32| (closed + full * open - area.height()).max(0.0);
+            let shown = ease(self.open);
+            self.glide = Some(if self.kopi {
+                // From here to the end of the page, the line through where the page is now.
+                let opened = end(1.0);
+                let from = (self.scroll - opened * shown) / (1.0 - shown).max(0.001);
+                (from.min(opened), opened)
+            } else {
+                let to = self.scroll.min(end(0.0));
+                let from = to + (self.scroll - to) / shown.max(0.001);
+                (to, from)
+            });
             ui.ctx().request_repaint();
         }
-        if self.kopi {
-            put(
+        if self.open > 0.0 {
+            // The part unrolled so far, drawn at full size and cut off at its lower edge.
+            let part = band(full * ease(self.open));
+            let clip = ui.clip_rect();
+            ui.set_clip_rect(clip.intersect(part));
+            let words = Rect::from_min_size(part.min, vec2(part.width(), m.u(LINE_H)));
+            let thanks = "Scan QRIS \u{b7} PAIJHO PRESENT. Terima kasih!";
+            label(
                 ui,
-                band(m.u(LINE_H)),
-                "Scan QRIS \u{b7} PAIJHO PRESENT. Terima kasih!",
+                cx,
+                words,
+                thanks,
                 FontSize::Pt10,
+                Align2::LEFT_CENTER,
                 faint,
             );
-            let side = m.u(10.0).min(area.width());
-            let row = band(side);
-            let at = Rect::from_center_size(row.center(), vec2(side, side));
+            let at = Rect::from_min_size(
+                pos2(part.center().x - side / 2.0, words.bottom()),
+                vec2(side, side),
+            );
             let png = include_bytes!("qris.png");
             if let Some(qr) = crate::ui::fox_dance::picture(ui.ctx(), "qris", png) {
                 let uv = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
                 ui.painter().image(qr.id(), at, uv, Color32::WHITE);
             }
+            ui.set_clip_rect(clip);
         }
         band(m.u(GAP));
         self.content_h = y - top;
