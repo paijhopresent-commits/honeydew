@@ -12,7 +12,7 @@
 
 use std::time::Duration;
 
-use eframe::egui::{Align2, Color32, CornerRadius, Id, Rect, Sense, Shape, Stroke, Ui, pos2, vec2};
+use eframe::egui::{self, Align2, Color32, CornerRadius, Id, Rect, Sense, Shape, Stroke, Ui, pos2, vec2};
 
 use super::{MainMenuAction, light_button, scroll};
 use crate::content::install::{self, SHIPPED_RELEASE};
@@ -47,6 +47,10 @@ pub(super) struct UpdatesTab {
     open: f32,
     /// The scroll positions at both ends of the unrolling, closed then open.
     glide: Option<(f32, f32)>,
+    /// Vexora: seconds since the fox peeked into the version card.
+    peek: f32,
+    /// When the tab was last drawn, to tell that it has just been opened.
+    seen: f64,
 }
 
 /// The update's button label: `Install` on Android, which installs it, `Download` elsewhere.
@@ -294,14 +298,31 @@ impl UpdatesTab {
             motto_color,
         );
         if let Some(fox) = crate::ui::fox_dance::hero_picture(ui.ctx()) {
-            let h = hero.height() - pad;
+            // It slides in from the right each time the tab is opened, then stays, bobbing.
+            let now = ui.input(|i| i.time);
+            if now - self.seen > 0.3 {
+                self.peek = 0.0;
+            }
+            self.seen = now;
+            self.peek += ui.input(|i| i.stable_dt.min(1.0 / 30.0));
+            let slide = ease((self.peek / 0.6).min(1.0));
+            let beat = (self.peek * std::f32::consts::TAU).sin();
+            let h = hero.height() * 1.45;
             let size = vec2(h * 296.0 / 310.0, h);
             let at = Rect::from_min_size(
-                pos2(hero.right() - size.x - pad, hero.top() + pad / 2.0),
+                pos2(
+                    hero.right() - size.x * 0.9 + size.x * (1.0 - slide),
+                    hero.top() + pad * 0.8 + beat * h * 0.02,
+                ),
                 size,
             );
             let uv = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
-            ui.painter().image(fox.id(), at, uv, Color32::WHITE);
+            let mut mesh = egui::Mesh::with_texture(fox.id());
+            mesh.add_rect_with_uv(at, uv, Color32::WHITE);
+            let turn = egui::emath::Rot2::from_angle(-0.3 + beat * 0.05);
+            mesh.rotate(turn, at.center());
+            ui.painter().with_clip_rect(hero).add(Shape::mesh(mesh));
+            ui.ctx().request_repaint_after(Duration::from_millis(33));
         }
 
         // Two counts of the sound library and one of the dances.
