@@ -12,7 +12,7 @@
 
 use std::time::Duration;
 
-use eframe::egui::{Align2, Color32, Id, Rect, Sense, Ui, vec2};
+use eframe::egui::{Align2, Color32, Id, Rect, Sense, Ui, pos2, vec2};
 
 use super::{MainMenuAction, light_button, scroll};
 use crate::content::install::{self, SHIPPED_RELEASE};
@@ -41,6 +41,8 @@ pub(super) struct UpdatesTab {
     kinetic: Scroller,
     /// The page's height in the last frame, for the scroll range.
     content_h: f32,
+    /// Vexora: whether "Traktir Kopi" is open.
+    kopi: bool,
 }
 
 /// The update's button label: `Install` on Android, which installs it, `Download` elsewhere.
@@ -136,7 +138,6 @@ impl UpdatesTab {
         if status.checking || status.update.running() || status.sounds.running() {
             ui.ctx().request_repaint_after(Duration::from_millis(250));
         }
-        let mut action = None;
         let offset = scroll(
             ui,
             id.with("scroll"),
@@ -236,7 +237,7 @@ impl UpdatesTab {
         for (name, about) in [
             ("Piano Roll", "Edit nada dan rekam MIDI"),
             ("Drums dan audio", "Drums, Audio Clip, dan rekam audio"),
-            ("Vexora Fox Rompler", "8 preset, perlu GeneralUser GS"),
+            ("Vexora Fox Rompler", "8 preset, langsung pakai"),
             ("Efek", "Reverb, Delay, Graphic EQ, Param EQ"),
             ("Ekspor", "WAV, MP3, FLAC, OGG, MIDI"),
         ] {
@@ -278,14 +279,24 @@ impl UpdatesTab {
         let at = band(m.u(BUTTON_H));
         ui.painter().rect_filled(at, pad / 2.0, accent);
         let dark = Color32::from_rgb(43, 22, 6);
-        label(ui, cx, at, "Log perubahan", FontSize::Pt10, Align2::CENTER_CENTER, dark);
-        if ui.interact(at, id.with("log"), Sense::click()).clicked() {
-            let url = "https://github.com/paijhopresent-commits/honeydew/commits/main";
-            action = Some(MainMenuAction::OpenLink(url.to_owned()));
+        label(ui, cx, at, "Traktir Kopi", FontSize::Pt10, Align2::CENTER_CENTER, dark);
+        if ui.interact(at, id.with("kopi"), Sense::click()).clicked() {
+            self.kopi = !self.kopi;
+        }
+        if self.kopi {
+            put(ui, band(m.u(LINE_H)), "Scan QRIS \u{b7} PAIJHO PRESENT. Terima kasih!", FontSize::Pt10, faint);
+            let side = m.u(10.0).min(area.width());
+            let row = band(side);
+            let at = Rect::from_center_size(row.center(), vec2(side, side));
+            let png = include_bytes!("qris.png");
+            if let Some(qr) = crate::ui::fox_dance::picture(ui.ctx(), "qris", png) {
+                let uv = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
+                ui.painter().image(qr.id(), at, uv, Color32::WHITE);
+            }
         }
         band(m.u(GAP));
         self.content_h = y - top;
         ui.set_clip_rect(outer_clip);
-        action
+        None
     }
 }

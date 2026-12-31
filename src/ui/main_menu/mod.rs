@@ -80,7 +80,7 @@ const HINT_ALPHA: f32 = 0.3;
 /// The version shown after the app name.
 pub fn version() -> String {
     // Vexora's own version; Cargo.toml keeps the version of the base app.
-    "1.0.0".to_owned()
+    "1.1.0".to_owned()
 }
 
 /// The main menu's tabs, in strip order.
