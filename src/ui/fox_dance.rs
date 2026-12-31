@@ -58,8 +58,6 @@ const BOX: Vec2 = vec2(FRAME_W, FRAME_H);
 
 /// The storage key of what is kept of [`FoxDance`].
 const KEY: &str = "vexora_fox_dance";
-/// How long, in beats, the fox ducks on each side of a change of dance in the mix.
-const DUCK: f64 = 0.3;
 
 /// What the next start of the app gets back.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -214,11 +212,7 @@ impl FoxDance {
                 if body.clicked() {
                     self.panel = true;
                 }
-                let shown = match beat {
-                    Some(beat) if self.dance.is_none() => ducked(rect, duck(beat)),
-                    _ => rect,
-                };
-                draw(ui.painter(), shown, dance, beat, now);
+                draw(ui.painter(), rect, dance, beat, now);
             });
     }
 
@@ -433,28 +427,6 @@ impl FoxDance {
     }
 }
 
-/// How tall the fox is at `beat` of the mix: it ducks as one dance gives way to the next, and springs back.
-fn duck(beat: f64) -> f32 {
-    let into = beat.rem_euclid(BEATS_PER_DANCE);
-    // The song's start changes from no dance.
-    let apart = if beat < BEATS_PER_DANCE / 2.0 {
-        DUCK
-    } else {
-        into.min(BEATS_PER_DANCE - into)
-    };
-    let near = (1.0 - apart / DUCK).max(0.0) as f32;
-    1.0 - 0.3 * near * near
-}
-
-/// `rect` squashed to `tall` of its height, wider for it, its feet where they were.
-fn ducked(rect: Rect, tall: f32) -> Rect {
-    let size = vec2(rect.width() / tall.sqrt(), rect.height() * tall);
-    Rect::from_min_size(
-        pos2(rect.center().x - size.x / 2.0, rect.bottom() - size.y),
-        size,
-    )
-}
-
 /// Where the fox shows while the panel is open: beside it rather than under it.
 fn aside(fox: Rect, panel: Rect, screen: Rect) -> Pos2 {
     if !fox.intersects(panel) {
@@ -568,16 +540,6 @@ mod tests {
         assert_eq!(aside(under, panel, screen), pos2(510.0, 100.0));
         let clear = Rect::from_min_size(pos2(100.0, 100.0), vec2(90.0, 100.0));
         assert_eq!(aside(clear, panel, screen), clear.min);
-    }
-
-    #[test]
-    fn the_mix_ducks_only_around_a_change() {
-        assert_eq!(duck(0.0), 1.0);
-        assert_eq!(duck(4.0), 1.0);
-        assert!(duck(BEATS_PER_DANCE) < 0.75);
-        assert!(duck(BEATS_PER_DANCE - 0.1) < 1.0);
-        let rect = Rect::from_min_size(pos2(10.0, 10.0), vec2(100.0, 100.0));
-        assert_eq!(ducked(rect, 0.7).bottom(), rect.bottom());
     }
 
     #[test]
