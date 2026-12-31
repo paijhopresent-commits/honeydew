@@ -1281,7 +1281,10 @@ impl ProjectFiles {
                             if binned {
                                 self.flash = Some(archive::earlier_in_bin(&dir));
                             }
-                            self.relink_to(&mut song, &dir);
+                            let inner = archive::the_song(entries)
+                                .and_then(|at| Path::new(&entries[at].path).parent())
+                                .map_or_else(|| dir.clone(), |folder| dir.join(folder));
+                            self.relink_to(&mut song, &dir, &inner);
                         }
                         Err(err) => {
                             self.fail(DECOMPRESS_FAILED, err);
@@ -1291,7 +1294,8 @@ impl ProjectFiles {
                 } else if let Some(dir) = self.extracted_dir(&path) {
                     // Issue #157: a song in an archive's extracted folder (SONGS lists them) finds the archive's
                     // files as the archive's song does.
-                    self.relink_to(&mut song, &dir);
+                    let inner = path.parent().unwrap_or(&dir).to_owned();
+                    self.relink_to(&mut song, &dir, &inner);
                 } else {
                     // Issue #168: a Lemon plugin's file that is not where the song has it is looked for beside it.
                     self.relink_plugin_files(&mut song, None, path.parent());

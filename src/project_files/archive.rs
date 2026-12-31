@@ -529,14 +529,17 @@ impl ProjectFiles {
         Some(top.join(name))
     }
 
-    /// The song an archive extracted into `dir` gave: its `@L@` paths whose file `dir` holds at the same relative path
-    /// lead there; any other path stays as it is. Its Lemon plugins' files too ([`Self::relink_plugin_files`]).
-    pub(super) fn relink_to(&self, song: &mut Song, dir: &Path) {
+    /// The song an archive extracted into `dir` gave: its `@L@` paths whose file is at the same relative path in
+    /// `song_dir` (the song's folder, for an archive that wraps everything in one folder) or in `dir` lead there;
+    /// any other path stays as it is. Its Lemon plugins' files too ([`Self::relink_plugin_files`]).
+    pub(super) fn relink_to(&self, song: &mut Song, dir: &Path, song_dir: &Path) {
         relink(song, &|path| {
-            let file = dir.join(in_user_folder(path)?);
-            (self.user_file_exists(&file))
-                .then(|| self.user_shorthand(&file))
-                .flatten()
+            let relative = in_user_folder(path)?;
+            [song_dir, dir]
+                .into_iter()
+                .map(|base| base.join(relative))
+                .find(|file| self.user_file_exists(file))
+                .and_then(|file| self.user_shorthand(&file))
         });
         self.relink_plugin_files(song, Some(dir), None);
     }
