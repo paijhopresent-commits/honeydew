@@ -1,21 +1,33 @@
 //! Vexora: Fox Dance, a little fox of our own that dances to the song's tempo. It floats over the screen: a drag
-//! moves it, a tap opens its panel on the right (on and off, size, dance). Drawn with shapes only, so it ships no
-//! picture.
-
-use std::f32::consts::{PI, TAU};
+//! moves it, a tap opens its panel on the right (on and off, size, dance). It plays pictures of our own 3D fox,
+//! one sheet of [`FRAMES`] frames a dance, each a loop two beats long.
 
 use eframe::egui::{
-    Align2, Area, Color32, Context, Id, Mesh, Order, Painter, Pos2, Rect, Sense, Shape, Stroke, Ui,
-    Vec2, pos2, vec2,
+    Align2, Area, Color32, ColorImage, Context, Id, Order, Painter, Pos2, Rect, Sense, Stroke,
+    TextureHandle, TextureOptions, Ui, Vec2, pos2, vec2,
 };
 
 use crate::metrics::FontSize;
 use crate::ui::UiCtx;
 
 const ORANGE: Color32 = Color32::from_rgb(255, 138, 61);
-const WHITE: Color32 = Color32::from_rgb(255, 244, 232);
 const DARK: Color32 = Color32::from_rgb(28, 29, 32);
-const RUST: Color32 = Color32::from_rgb(150, 70, 24);
+
+/// The sheets, in [`DANCES`]' order: four frames across and four down.
+const SHEETS: [&[u8]; 8] = [
+    include_bytes!("fox3d_0.png"),
+    include_bytes!("fox3d_1.png"),
+    include_bytes!("fox3d_2.png"),
+    include_bytes!("fox3d_3.png"),
+    include_bytes!("fox3d_4.png"),
+    include_bytes!("fox3d_5.png"),
+    include_bytes!("fox3d_6.png"),
+    include_bytes!("fox3d_7.png"),
+];
+/// The fox at rest, one frame.
+const IDLE: &[u8] = include_bytes!("fox3d_diam.png");
+const FRAMES: usize = 16;
+const ACROSS: usize = 4;
 
 /// The dances, by name. The mix plays them all in turn, [`BEATS_PER_DANCE`] beats each.
 const DANCES: [&str; 8] = [
@@ -25,8 +37,12 @@ const BEATS_PER_DANCE: f64 = 8.0;
 /// The fox's height in U: the smallest, the first and the biggest.
 const SIZES: (f32, f32, f32) = (2.0, 3.0, 7.0);
 
-/// The fox is drawn in a box this wide and high, its feet near the bottom.
-const BOX: Vec2 = vec2(100.0, 130.0);
+/// A frame's width and height in its sheet, in pixels.
+const FRAME_W: f32 = 356.0;
+const FRAME_H: f32 = 344.0;
+
+/// A frame's proportions.
+const BOX: Vec2 = vec2(FRAME_W, FRAME_H);
 
 /// The fox and its panel, kept while the app runs.
 #[derive(Clone, Copy, Debug)]
@@ -101,7 +117,7 @@ impl FoxDance {
                 if body.clicked() {
                     self.panel = true;
                 }
-                draw(ui.painter(), rect, pose(dance, beat, now), beat, now);
+                draw(ui.painter(), rect, dance, beat, now);
             });
     }
 
@@ -245,276 +261,57 @@ impl FoxDance {
     }
 }
 
-/// The fox's limbs for one instant, in box units.
-#[derive(Clone, Copy, Debug, PartialEq)]
-struct Pose {
-    /// The hips' shift from the middle, and how far they are up from their rest.
-    sway: f32,
-    lift: f32,
-    /// The head's extra shift.
-    head: f32,
-    /// Left and right hand, from their shoulder.
-    hands: [Vec2; 2],
-    /// Left and right foot, from their rest on the floor.
-    feet: [Vec2; 2],
-    /// Its width while it spins: 1 faces front, -1 is mirrored.
-    turn: f32,
+/// The frame of the two beat loop at `beat`.
+fn frame_at(beat: f64) -> usize {
+    (beat.rem_euclid(2.0) * FRAMES as f64 / 2.0) as usize % FRAMES
 }
 
-/// The pose of dance `dance` at song beat `beat`; `None` while nothing plays: it stands and breathes with `now`.
-fn pose(dance: usize, beat: Option<f64>, now: f64) -> Pose {
-    let still = [vec2(0.0, 0.0); 2];
-    let Some(beat) = beat else {
-        let breath = (now * 2.0).sin() as f32;
-        return Pose {
-            sway: 0.0,
-            lift: breath,
-            head: 0.0,
-            hands: [vec2(-10.0, 22.0), vec2(10.0, 22.0)],
-            feet: still,
-            turn: 1.0,
-        };
-    };
-    // One swing to each side every two beats; one bounce a beat, on the floor as the beat falls.
-    let swing = ((beat % 2.0) as f32 * PI).sin();
-    let bounce = ((beat.fract()) as f32 * PI).sin();
-    let odd = (beat as u64) % 2 == 1;
-    match dance % DANCES.len() {
-        // Hands up in turn.
-        0 => {
-            let up = |right: bool| {
-                let x = if right { 14.0 } else { -14.0 };
-                if right == odd {
-                    vec2(x, -22.0 - 6.0 * bounce)
-                } else {
-                    vec2(x * 0.8, 18.0)
-                }
-            };
-            Pose {
-                sway: 5.0 * swing,
-                lift: 5.0 * bounce,
-                head: 2.0 * swing,
-                hands: [up(false), up(true)],
-                feet: still,
-                turn: 1.0,
-            }
-        }
-        // Side step, arms rolling with it.
-        1 => {
-            let kick = |right: bool| {
-                if right == odd {
-                    vec2(if right { 9.0 } else { -9.0 }, -7.0 * bounce)
-                } else {
-                    Vec2::ZERO
-                }
-            };
-            Pose {
-                sway: 11.0 * swing,
-                lift: 3.0 * bounce,
-                head: -3.0 * swing,
-                hands: [
-                    vec2(-18.0 + 8.0 * swing, 2.0 - 8.0 * bounce),
-                    vec2(18.0 + 8.0 * swing, 2.0 - 8.0 * bounce),
-                ],
-                feet: [kick(false), kick(true)],
-                turn: 1.0,
-            }
-        }
-        // Jump.
-        2 => Pose {
-            sway: 0.0,
-            lift: 16.0 * bounce,
-            head: 0.0,
-            hands: [
-                vec2(-20.0, 12.0 - 34.0 * bounce),
-                vec2(20.0, 12.0 - 34.0 * bounce),
-            ],
-            feet: [
-                vec2(-6.0 * bounce, -14.0 * bounce),
-                vec2(6.0 * bounce, -14.0 * bounce),
-            ],
-            turn: 1.0,
-        },
-        // Wave.
-        3 => {
-            let wave = |phase: f32| ((beat % 2.0) as f32 * PI + phase).sin();
-            Pose {
-                sway: 6.0 * swing,
-                lift: 4.0 * bounce,
-                head: 5.0 * swing,
-                hands: [
-                    vec2(-22.0, -6.0 - 14.0 * wave(0.0)),
-                    vec2(22.0, -6.0 - 14.0 * wave(PI)),
-                ],
-                feet: still,
-                turn: 1.0,
-            }
-        }
-        // Clap over the head, together on the beat.
-        4 => {
-            let apart = 4.0 + 16.0 * bounce;
-            Pose {
-                sway: 4.0 * swing,
-                lift: 4.0 * bounce,
-                head: 0.0,
-                hands: [vec2(12.0 - apart, -30.0), vec2(apart - 12.0, -30.0)],
-                feet: still,
-                turn: 1.0,
-            }
-        }
-        // Dab, to each side in turn.
-        5 => Pose {
-            sway: if odd { 5.0 } else { -5.0 },
-            lift: 4.0 * bounce,
-            head: if odd { 8.0 } else { -8.0 },
-            hands: if odd {
-                [vec2(-22.0, -26.0), vec2(-30.0, -8.0)]
-            } else {
-                [vec2(30.0, -8.0), vec2(22.0, -26.0)]
-            },
-            feet: still,
-            turn: 1.0,
-        },
-        // Spin, once every two beats, arms out.
-        6 => {
-            let turn = ((beat % 2.0) as f32 * PI).cos();
-            Pose {
-                sway: 0.0,
-                lift: 6.0 * bounce,
-                head: 0.0,
-                hands: [vec2(-24.0, -4.0), vec2(24.0, -4.0)],
-                feet: still,
-                // Never edge on, where it would vanish.
-                turn: turn.abs().max(0.2).copysign(turn),
-            }
-        }
-        // Hips, twice a beat, hands on them.
-        _ => {
-            let shake = ((beat % 1.0) as f32 * TAU).sin();
-            Pose {
-                sway: 9.0 * shake,
-                lift: 2.0 * bounce,
-                head: -5.0 * shake,
-                hands: [vec2(-2.0, 18.0), vec2(2.0, 18.0)],
-                feet: still,
-                turn: 1.0,
-            }
-        }
+/// A sheet as a texture, decoded the first time it shows and kept in egui's memory.
+fn sheet(ctx: &Context, index: usize) -> Option<TextureHandle> {
+    let id = Id::new(("fox dance sheet", index));
+    if let Some(texture) = ctx.data(|d| d.get_temp::<TextureHandle>(id)) {
+        return Some(texture);
     }
+    let image = decode(SHEETS.get(index).copied().unwrap_or(IDLE))?;
+    let texture = ctx.load_texture(format!("fox {index}"), image, TextureOptions::LINEAR);
+    ctx.data_mut(|d| d.insert_temp(id, texture.clone()));
+    Some(texture)
 }
 
-/// A filled shape every point of which `centre` can see.
-fn fan(painter: &Painter, centre: Pos2, points: &[Pos2], color: Color32) {
-    let mut mesh = Mesh::default();
-    mesh.colored_vertex(centre, color);
-    for &p in points {
-        mesh.colored_vertex(p, color);
-    }
-    let n = points.len() as u32;
-    for i in 0..n {
-        mesh.add_triangle(0, 1 + i, 1 + (i + 1) % n);
-    }
-    painter.add(Shape::mesh(mesh));
-    // Smooths the mesh's edge.
-    painter.add(Shape::closed_line(
-        points.to_vec(),
-        Stroke::new(0.8_f32, color),
-    ));
+fn decode(bytes: &[u8]) -> Option<ColorImage> {
+    let mut decoder = png::Decoder::new(std::io::Cursor::new(bytes));
+    // The sheets are palette pictures with alpha.
+    decoder.set_transformations(png::Transformations::EXPAND);
+    let mut reader = decoder.read_info().ok()?;
+    let mut pixels = vec![0; reader.output_buffer_size()?];
+    let info = reader.next_frame(&mut pixels).ok()?;
+    let size = [info.width as usize, info.height as usize];
+    (info.color_type == png::ColorType::Rgba)
+        .then(|| ColorImage::from_rgba_unmultiplied(size, &pixels[..info.buffer_size()]))
 }
 
-/// The fox in `rect`, which has [`BOX`]'s proportions.
-fn draw(painter: &Painter, rect: Rect, p: Pose, beat: Option<f64>, now: f64) {
-    let s = rect.width() / BOX.x;
-    let at = |v: Pos2| rect.min + vec2(50.0 + (v.x - 50.0) * p.turn, v.y) * s;
-    let limb = |a: Pos2, b: Pos2, width: f32, color: Color32| {
-        painter.line_segment([at(a), at(b)], Stroke::new(width * s, color));
-        for end in [a, b] {
-            painter.circle_filled(at(end), width * s / 2.0, color);
+/// The fox in `rect`, which has [`BOX`]'s proportions: the dance's frame at `beat`, or at rest and breathing.
+fn draw(painter: &Painter, rect: Rect, dance: usize, beat: Option<f64>, now: f64) {
+    let (index, uv, rect) = match beat {
+        Some(beat) => {
+            let frame = frame_at(beat);
+            let cell = 1.0 / ACROSS as f32;
+            let corner = pos2(
+                (frame % ACROSS) as f32 * cell,
+                (frame / ACROSS) as f32 * cell,
+            );
+            (dance, Rect::from_min_size(corner, Vec2::splat(cell)), rect)
+        }
+        None => {
+            let breath = (now * 2.0).sin() as f32 * 0.008 * rect.height();
+            let mut tall = rect;
+            tall.min.y -= breath;
+            let whole = Rect::from_min_max(Pos2::ZERO, pos2(1.0, 1.0));
+            (SHEETS.len(), whole, tall)
         }
     };
-    let hip = pos2(50.0 + p.sway, 100.0 - p.lift);
-    let chest = pos2(50.0 + p.sway * 0.6, 76.0 - p.lift);
-    // The floor's shadow, smaller the higher it is.
-    let shadow = (26.0 - p.lift.max(0.0) * 0.6) * s;
-    painter.rect_filled(
-        Rect::from_center_size(at(pos2(50.0, 125.0)), vec2(2.0 * shadow, 6.0 * s)),
-        3.0 * s,
-        Color32::from_black_alpha(90),
-    );
-    // The tail, wagging on the beat.
-    let wag = match beat {
-        Some(b) => ((b % 1.0) as f32 * TAU).sin(),
-        None => (now * 1.5).sin() as f32 * 0.4,
-    };
-    for i in 0..=14 {
-        let t = i as f32 / 14.0;
-        let c = pos2(
-            hip.x + 8.0 + 34.0 * t,
-            hip.y - 2.0 - 30.0 * t * t + 7.0 * wag * t,
-        );
-        let r = 4.0 + 7.0 * (t * PI).sin();
-        painter.circle_filled(at(c), r * s, if t > 0.78 { WHITE } else { ORANGE });
-    }
-    // Legs.
-    for (i, side) in [-1.0f32, 1.0].into_iter().enumerate() {
-        let foot = pos2(50.0 + side * 13.0, 121.0) + p.feet[i];
-        limb(hip + vec2(side * 6.0, 0.0), foot, 9.0, ORANGE);
-        limb(foot, foot + vec2(side * 5.0, 0.0), 9.0, DARK);
-    }
-    // Body and belly.
-    limb(chest, hip, 28.0, ORANGE);
-    limb(chest + vec2(0.0, 6.0), hip + vec2(0.0, -2.0), 14.0, WHITE);
-    // Arms.
-    for (i, side) in [-1.0f32, 1.0].into_iter().enumerate() {
-        let shoulder = chest + vec2(side * 12.0, -2.0);
-        let hand = shoulder + p.hands[i];
-        let elbow = shoulder + p.hands[i] * 0.5 + vec2(side * 7.0, 3.0);
-        limb(shoulder, elbow, 8.0, ORANGE);
-        limb(elbow, hand, 8.0, ORANGE);
-        painter.circle_filled(at(hand), 5.0 * s, DARK);
-    }
-    // Head: the icon's fox, in its 1024 square.
-    let middle = pos2(chest.x + p.head, chest.y - 34.0);
-    let head = |x: f32, y: f32| at(middle + vec2(x - 512.0, y - 520.0) * 0.085);
-    let face = [
-        (235.0, 160.0),
-        (420.0, 370.0),
-        (512.0, 350.0),
-        (604.0, 370.0),
-        (789.0, 160.0),
-        (790.0, 520.0),
-        (880.0, 590.0),
-        (650.0, 720.0),
-        (512.0, 880.0),
-        (374.0, 720.0),
-        (144.0, 590.0),
-        (234.0, 520.0),
-    ]
-    .map(|(x, y)| head(x, y));
-    fan(painter, head(512.0, 540.0), &face, ORANGE);
-    let mirror = |x: f32, side: f32| 512.0 + side * (x - 512.0);
-    for side in [1.0f32, -1.0] {
-        let tri = |points: [(f32, f32); 3], color| {
-            let pts = points.map(|(x, y)| head(mirror(x, side), y)).to_vec();
-            painter.add(Shape::convex_polygon(pts, color, Stroke::NONE));
-        };
-        tri([(270.0, 250.0), (385.0, 385.0), (275.0, 450.0)], RUST);
-        tri([(144.0, 590.0), (374.0, 720.0), (430.0, 660.0)], WHITE);
-        tri([(374.0, 720.0), (512.0, 880.0), (430.0, 660.0)], WHITE);
-        tri([(330.0, 540.0), (455.0, 590.0), (380.0, 610.0)], DARK);
-    }
-    painter.circle_filled(head(512.0, 835.0), 3.2 * s, DARK);
-    // Headphones.
-    let band: Vec<Pos2> = (0..=16)
-        .map(|i| {
-            let a = PI + PI * i as f32 / 16.0;
-            head(512.0 + 322.0 * a.cos(), 500.0 + 300.0 * a.sin())
-        })
-        .collect();
-    painter.add(Shape::line(band, Stroke::new(3.5 * s, WHITE)));
-    for x in [160.0, 790.0] {
-        let cup = Rect::from_two_pos(head(x, 430.0), head(x + 74.0, 620.0));
-        painter.rect_filled(cup, 3.0 * s, WHITE);
+    if let Some(texture) = sheet(painter.ctx(), index) {
+        painter.image(texture.id(), rect, uv, Color32::WHITE);
     }
 }
 
@@ -523,10 +320,24 @@ mod tests {
     use super::*;
 
     #[test]
-    fn it_stands_still_until_the_song_plays() {
-        for dance in 0..DANCES.len() {
-            assert_eq!(pose(dance, None, 1.0), pose(0, None, 1.0));
+    fn every_sheet_decodes_to_its_frames() {
+        for bytes in SHEETS {
+            let image = decode(bytes).unwrap();
+            assert_eq!(
+                image.size,
+                [FRAME_W as usize * ACROSS, FRAME_H as usize * ACROSS]
+            );
         }
+        let idle = decode(IDLE).unwrap();
+        assert_eq!(idle.size, [FRAME_W as usize, FRAME_H as usize]);
+    }
+
+    #[test]
+    fn a_loop_is_two_beats() {
+        assert_eq!(frame_at(0.0), 0);
+        assert_eq!(frame_at(1.0), FRAMES / 2);
+        assert_eq!(frame_at(1.999), FRAMES - 1);
+        assert_eq!(frame_at(2.0), 0);
     }
 
     #[test]
