@@ -446,6 +446,15 @@ fn frame_at(beat: f64) -> usize {
     (beat.rem_euclid(2.0) * FRAMES as f64 / 2.0) as usize % FRAMES
 }
 
+/// The standing fox, for the BUILD tab: one small picture, not a whole dance sheet.
+pub(crate) fn hero_picture(ctx: &Context) -> Option<TextureHandle> {
+    picture(ctx, "diam", IDLE)
+}
+
+pub(crate) fn dance_count() -> usize {
+    DANCES.len()
+}
+
 /// A picture as a texture, decoded the first time it shows and kept in egui's memory.
 pub(crate) fn picture(ctx: &Context, name: &str, bytes: &[u8]) -> Option<TextureHandle> {
     let id = Id::new(("fox dance picture", name));
