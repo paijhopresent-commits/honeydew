@@ -2016,6 +2016,18 @@ impl HoneydewApp {
             root: ContentRoot::User,
             relative: "My SoundFonts/GeneralUser-GS.sf2".into(),
         };
+        // Vexora: the APK carries the SoundFont; it is written out the first time a Fox preset is added.
+        #[cfg(target_os = "android")]
+        if let Some(file) = self.files.resolve(&path)
+            && !file.exists()
+            && let Some(bytes) = crate::android::asset_bytes("fox/GeneralUser-GS.sf2", 64 << 20)
+        {
+            let part = file.with_extension("part");
+            let written = file.parent().map(std::fs::create_dir_all);
+            if written.is_some_and(|made| made.is_ok()) && std::fs::write(&part, bytes).is_ok() {
+                let _ = std::fs::rename(&part, &file);
+            }
+        }
         // The patch is the preset's place in the file.
         let patch = (self.files.resolve(&path))
             .and_then(|file| std::fs::read(file).ok())
