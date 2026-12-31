@@ -471,7 +471,7 @@ pub(crate) fn picture(ctx: &Context, name: &str, bytes: &[u8]) -> Option<Texture
 }
 
 /// [`picture`] on a thread of its own, once: decoding a sheet on the screen's thread would stall a frame.
-fn prefetch(ctx: &Context, name: &'static str, bytes: &'static [u8]) {
+pub(crate) fn prefetch(ctx: &Context, name: &'static str, bytes: &'static [u8]) {
     let asked = Id::new(("fox dance asked", name));
     if ctx.data_mut(|d| std::mem::replace(d.get_temp_mut_or_default::<bool>(asked), true)) {
         return;
