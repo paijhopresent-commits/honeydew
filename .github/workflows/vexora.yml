@@ -232,6 +232,24 @@ jobs:
         run: |
           export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/28.0.13004108"
           sh tools/android-dist.sh --base
+      - name: Masukkan suara ke APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -e
+          A="$RUNNER_TEMP/extra/assets"
+          mkdir -p "$A/content/p" "$A/fox"
+          gh release download sounds-0.1.4 -D "$A/content"
+          mv "$A"/content/*.tar "$A/content/p/"
+          curl -fsSL -o "$A/fox/GeneralUser-GS.sf2" https://raw.githubusercontent.com/mrbumpy409/GeneralUser-GS/main/GeneralUser-GS.sf2
+          for apk in target/honeydew-android-*.apk; do
+            full="$PWD/$apk"
+            zip -q -d "$full" 'assets/content/*' || true
+            (cd "$RUNNER_TEMP/extra" && zip -q -0 -r "$full" assets)
+            "$ANDROID_HOME/build-tools/36.0.0/zipalign" -f -P 16 4 "$full" "$full.tmp"
+            mv "$full.tmp" "$full"
+          done
       - name: Tanda tangan key tetap
         env:
           KS: ${{ secrets.KEYSTORE_BASE64 }}
