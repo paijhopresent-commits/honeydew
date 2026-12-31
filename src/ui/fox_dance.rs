@@ -447,7 +447,7 @@ fn frame_at(beat: f64) -> usize {
 }
 
 /// A picture as a texture, decoded the first time it shows and kept in egui's memory.
-fn picture(ctx: &Context, name: &str, bytes: &[u8]) -> Option<TextureHandle> {
+pub(crate) fn picture(ctx: &Context, name: &str, bytes: &[u8]) -> Option<TextureHandle> {
     let id = Id::new(("fox dance picture", name));
     if let Some(texture) = ctx.data(|d| d.get_temp::<TextureHandle>(id)) {
         return Some(texture);
