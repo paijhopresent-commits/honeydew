@@ -12,7 +12,7 @@
 
 use std::time::Duration;
 
-use eframe::egui::{Align2, Color32, Id, Rect, Sense, Ui, pos2, vec2};
+use eframe::egui::{Align2, Color32, CornerRadius, Id, Rect, Sense, Shape, Stroke, Ui, pos2, vec2};
 
 use super::{MainMenuAction, light_button, scroll};
 use crate::content::install::{self, SHIPPED_RELEASE};
@@ -43,6 +43,8 @@ pub(super) struct UpdatesTab {
     content_h: f32,
     /// Vexora: whether "Traktir Kopi" is open.
     kopi: bool,
+    /// Vexora: the page is gliding down to the QR code.
+    to_qr: bool,
 }
 
 /// The update's button label: `Install` on Android, which installs it, `Download` elsewhere.
@@ -123,6 +125,36 @@ fn notes(body: &str) -> String {
     lines.collect::<Vec<_>>().join("\n").trim().to_owned()
 }
 
+/// Vexora: a steaming cup of coffee filling the square `at`, drawn since the fonts have no such sign.
+fn coffee(ui: &Ui, at: Rect, color: Color32) {
+    let p = |x: f32, y: f32| at.min + vec2(x * at.width(), y * at.height());
+    let line = Stroke::new(at.width() * 0.09, color);
+    let painter = ui.painter();
+    let body = Rect::from_min_max(p(0.08, 0.42), p(0.72, 0.86));
+    let round = CornerRadius {
+        nw: 0,
+        ne: 0,
+        sw: (at.width() * 0.22) as u8,
+        se: (at.width() * 0.22) as u8,
+    };
+    painter.rect_filled(body, round, color);
+    // The handle, then the saucer.
+    painter.add(Shape::line(
+        vec![p(0.70, 0.49), p(0.90, 0.52), p(0.90, 0.66), p(0.68, 0.73)],
+        line,
+    ));
+    painter.line_segment([p(0.02, 0.96), p(0.80, 0.96)], line);
+    for x in [0.24, 0.44, 0.60] {
+        let steam = vec![
+            p(x, 0.30),
+            p(x + 0.07, 0.20),
+            p(x - 0.01, 0.10),
+            p(x + 0.05, 0.0),
+        ];
+        painter.add(Shape::line(steam, line));
+    }
+}
+
 impl UpdatesTab {
     pub(super) fn show(
         &mut self,
@@ -137,6 +169,19 @@ impl UpdatesTab {
         let status = update::status();
         if status.checking || status.update.running() || status.sounds.running() {
             ui.ctx().request_repaint_after(Duration::from_millis(250));
+        }
+        // Vexora: after "Traktir Kopi" the page glides to its end; a finger on the page takes over.
+        if self.to_qr {
+            let (down, dt) = ui.input(|i| (i.pointer.any_down(), i.stable_dt.min(0.05)));
+            let end = (self.content_h - area.height()).max(0.0);
+            self.scroll += (end - self.scroll) * (1.0 - (-12.0 * dt).exp());
+            if down || (end - self.scroll).abs() < 1.0 {
+                if !down {
+                    self.scroll = end;
+                }
+                self.to_qr = false;
+            }
+            ui.ctx().request_repaint();
         }
         let offset = scroll(
             ui,
@@ -378,17 +423,30 @@ impl UpdatesTab {
         let at = band(m.u(BUTTON_H));
         ui.painter().rect_filled(at, pad / 2.0, accent);
         let dark = Color32::from_rgb(43, 22, 6);
+        // Vexora: a cup of coffee left of the words, the two centred together.
+        let width = ui
+            .painter()
+            .layout_no_wrap("Traktir Kopi".to_owned(), m.font_id(FontSize::Pt10), dark)
+            .size()
+            .x;
+        let icon = m.u(0.6);
+        let left = at.center().x - (icon + soft + width) / 2.0;
+        let cup = Rect::from_center_size(pos2(left + icon / 2.0, at.center().y), vec2(icon, icon));
+        coffee(ui, cup, dark);
+        let words = Rect::from_x_y_ranges(left + icon + soft..=at.right(), at.y_range());
         label(
             ui,
             cx,
-            at,
+            words,
             "Traktir Kopi",
             FontSize::Pt10,
-            Align2::CENTER_CENTER,
+            Align2::LEFT_CENTER,
             dark,
         );
         if ui.interact(at, id.with("kopi"), Sense::click()).clicked() {
             self.kopi = !self.kopi;
+            self.to_qr = self.kopi;
+            ui.ctx().request_repaint();
         }
         if self.kopi {
             put(
