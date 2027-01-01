@@ -2463,6 +2463,12 @@ impl HoneydewApp {
         }
         self.main_screen.takes = self.live_takes(snapshot.as_ref().map_or(0, |s| s.transport_tick));
         self.slots.piano_roll.takes = self.main_screen.takes.clone();
+        // Vexora Rompler's L / R meter: its channel strip's peaks.
+        let strip = snapshot.as_ref().and_then(|s| {
+            (s.module_meters.iter())
+                .find(|m| m.key.channel as usize == self.selected_channel && m.key.instance_id == 0)
+        });
+        self.slots.rack.rompler().levels = strip.map_or([0.0; 2], |m| [m.value.peak_left, m.value.peak_right]);
         self.update_performance(ctx, snapshot.as_ref());
         // The playhead the editors draw this frame, smooth between the snapshot's block steps, never past where the
         // engine wraps: its loop's end, else the song length (not while REC is armed: a recording plays on).
