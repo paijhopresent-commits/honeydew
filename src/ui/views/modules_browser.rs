@@ -107,6 +107,13 @@ pub fn show(
             }
             pasted
         }
+        (BrowserAction::Rompler, Some(ch)) => {
+            let kind = crate::song::SynthKind::SoundFontPlayer;
+            add_module(&mut ch.rack, kind.type_id(), at);
+            let name = app.song.free_name(crate::ui::rompler::NAME);
+            app.song.channels[channel].name = name;
+            true
+        }
         (BrowserAction::RackPreset, Some(_)) => {
             let target = PresetTarget::ModulesRack(at);
             return Some(Nav::Swap(Overlay::PresetPicker { channel, target }));
