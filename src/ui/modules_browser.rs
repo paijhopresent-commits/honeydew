@@ -61,6 +61,8 @@ pub enum Entry {
     Instrument,
     /// An instrument module; addable only into a channel that takes instruments.
     Synth(SynthKind),
+    /// Vexora Rompler: a SoundFont Player with its own panel ([`crate::ui::rompler`]).
+    Rompler,
     /// An effect or note effect, by type id.
     Module(u16),
     /// An installed third-party plugin (desktop): an instrument is addable only into a channel that takes instruments.
@@ -84,6 +86,7 @@ impl Entry {
             Self::RackPreset => "Rack Preset",
             Self::Instrument => "Instrument",
             Self::Synth(kind) => kind.label(),
+            Self::Rompler => crate::ui::rompler::NAME,
             Self::Module(id) => params::module_spec(id).map_or("", |s| s.display_name),
             Self::Plugin(plugin) => plugin.name,
         }
@@ -144,7 +147,7 @@ fn sections() -> Vec<(Option<&'static str>, Vec<Entry>)> {
     lemon.sort_by(|a, b| (b.instrument.cmp(&a.instrument)).then_with(|| natural(a.name, b.name)));
     let lemon = (
         Some("VEXORA STUDIO"),
-        lemon.into_iter().map(Entry::Plugin).collect(),
+        std::iter::once(Entry::Rompler).chain(lemon.into_iter().map(Entry::Plugin)).collect(),
     );
     (SECTIONS.iter())
         .map(|&(header, entries)| (header, entries.to_vec()))
@@ -267,6 +270,7 @@ impl Entry {
         match self {
             Self::Paste | Self::RackPreset | Self::Instrument => (0, 0),
             Self::Synth(kind) => (1, kind.type_id()),
+            Self::Rompler => (1, u16::MAX),
             Self::Module(id) => (2, id),
             Self::Plugin(plugin) => (if plugin.instrument { 1 } else { 2 }, u16::MAX),
         }
@@ -456,6 +460,8 @@ pub enum BrowserAction {
     RackPreset,
     /// `Instrument`: open the Instruments list in the browser's place, for the same insert point.
     Instrument,
+    /// Add a Vexora Rompler.
+    Rompler,
 }
 
 impl Entry {
@@ -466,6 +472,7 @@ impl Entry {
             Self::RackPreset => BrowserAction::RackPreset,
             Self::Instrument => BrowserAction::Instrument,
             Self::Synth(kind) => BrowserAction::Pick(kind.type_id()),
+            Self::Rompler => BrowserAction::Rompler,
             Self::Module(id) => BrowserAction::Pick(id),
             Self::Plugin(plugin) => BrowserAction::Plugin(plugin.uid),
         }
@@ -476,7 +483,7 @@ impl Entry {
     fn fits(self, takes: Takes) -> bool {
         let note = |id| params::module_spec(id).is_some_and(|s| s.role == Role::NoteEffect);
         match self {
-            Self::Instrument | Self::Synth(_) => takes == Takes::Instruments,
+            Self::Instrument | Self::Synth(_) | Self::Rompler => takes == Takes::Instruments,
             Self::Module(id) if note(id) => takes >= Takes::NoteEffects,
             Self::Plugin(plugin) if plugin.instrument => takes == Takes::Instruments,
             Self::Module(_) | Self::Plugin(_) | Self::Paste | Self::RackPreset => true,

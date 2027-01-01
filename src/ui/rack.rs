@@ -1341,6 +1341,9 @@ pub struct RackPanel {
     /// The patches of the SoundFonts the SoundFont Players name, as read: the host reads each one the first time a
     /// rack shows it ([`soundfont_player::wire`] shows one it has not read yet as loading).
     pub soundfonts: SoundFonts,
+    /// Vexora Rompler's picture while the rack shows its channel, and a tap on it.
+    pub rompler: Option<eframe::egui::load::SizedTexture>,
+    pub rompler_tap: bool,
     /// The channels the rack's sends can name: the host sets it each frame ([`send_targets`]).
     pub targets: Vec<SendTarget>,
     /// The recent control, by channel id, for a Modulator's `Modulate recent control`, and the names of the rack's
@@ -1452,6 +1455,9 @@ impl RackPanel {
     /// column's width, its aspect kept.
     fn card_height(&self, module: &ModuleInstance) -> f32 {
         let (column, u) = self.column;
+        if self.rompler.is_some() && module.type_id == soundfont_player::TYPE_ID && !module.minimized && u > 0.0 {
+            return 2.0 + ((column - 4.0) * 9.0 / 16.0 + 1.0) / u;
+        }
         if let (Some((h, _)), soundfont_player::TYPE_ID, false) =
             (self.soundfont_phone, module.type_id, module.minimized)
         {
@@ -2454,6 +2460,14 @@ impl RackPanel {
         }
 
         let shown = !(module.minimized || minimized);
+        if shown && module.type_id == soundfont_player::TYPE_ID && let Some(texture) = self.rompler {
+            let content = content_rect(card * ppp, self.card_height(module), u) / ppp;
+            crate::ui::rompler::paint(ui, texture.id, content);
+            if ui.interact(content, base.with("rompler"), Sense::click()).clicked() {
+                self.rompler_tap = true;
+            }
+            return edits;
+        }
         if let (true, Some(plugin)) = (shown, lemon) {
             let content = content_rect(card * ppp, self.card_height(module), u) / ppp;
             let state = self.lemon_cards.entry((self.channel, id)).or_default();
