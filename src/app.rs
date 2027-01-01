@@ -160,6 +160,7 @@ pub struct HoneydewApp {
     main_screen: MainScreen,
     /// Vexora: the dancing fox and its panel.
     fox_dance: crate::ui::fox_dance::FoxDance,
+    rompler: crate::ui::rompler::Rompler,
     /// The view shown and the overlays open.
     nav: Navigation,
     /// The views' and overlays' own state.
@@ -316,6 +317,7 @@ impl Default for HoneydewApp {
             u_px: Metrics::from_pixels_per_point(1.0, crate::metrics::DEFAULT_UI_SCALE).u_px(),
             main_screen: MainScreen::default(),
             fox_dance: Default::default(),
+            rompler: Default::default(),
             nav: Navigation::default(),
             slots: Slots::default(),
             #[cfg(test)]
@@ -2005,13 +2007,25 @@ impl HoneydewApp {
     /// Vexora: adds a SoundFont Player channel at `at`, named "Vexora Fox", on General MIDI `program` of
     /// `My SoundFonts/GeneralUser-GS.sf2`. Without that file the player shows `Load Patch`.
     fn add_fox(&mut self, at: usize, program: u16, tick: u64) {
-        use crate::flm::chunk::{ContentPath, ContentRoot};
         let before = self.song.channels.len();
         let kind = ChannelKind::Synth(crate::song::SynthKind::SoundFontPlayer);
         self.insert_channel(at, kind, tick);
         if self.song.channels.len() <= before {
             return;
         }
+        let at = self.selected_channel;
+        self.song.channels[at].name = self.song.free_name("Vexora Fox");
+        self.load_fox(at, program);
+        // Fox FX: every preset but the bass starts with the Reverb (module type 32) after the player.
+        if program != 38 {
+            self.song.channels[at].rack.add(32);
+        }
+        self.song_edited(SongEdit::Final, tick);
+    }
+
+    /// Vexora: puts General MIDI `program` of the Fox SoundFont in channel `at`'s SoundFont Player.
+    pub(crate) fn load_fox(&mut self, at: usize, program: u16) {
+        use crate::flm::chunk::{ContentPath, ContentRoot};
         let path = ContentPath::Shorthand {
             root: ContentRoot::User,
             relative: "My SoundFonts/GeneralUser-GS.sf2".into(),
@@ -2033,25 +2047,55 @@ impl HoneydewApp {
             .and_then(|file| std::fs::read(file).ok())
             .and_then(|bytes| crate::sf2::presets(&bytes).ok())
             .and_then(|list| list.iter().position(|p| p.bank == 0 && p.preset == program));
-        let at = self.selected_channel;
-        self.song.channels[at].name = self.song.free_name("Vexora Fox");
         if let Some(patch) = patch {
             let sf2d = crate::flm::sf2d::Sf2d {
                 path,
                 patch: patch as i32,
             };
             self.audio.samples.forget_missing();
-            if let Some(player) = self.song.channels[at].rack.modules.first_mut()
+            if let Some(player) = (self.song.channels[at].rack.modules.iter_mut())
+                .find(|m| m.type_id == crate::song::SynthKind::SoundFontPlayer.type_id())
                 && let Ok(blob) = sf2d.write(player.file.custom_data.as_deref())
             {
                 player.file.custom_data = Some(blob);
             }
         }
-        // Fox FX: every preset but the bass starts with the Reverb (module type 32) after the player.
-        if program != 38 {
-            self.song.channels[at].rack.add(32);
+    }
+
+    /// Vexora Rompler: its card in the rack of a channel named for it, and the full-screen panel.
+    fn show_rompler(&mut self, ctx: &egui::Context) {
+        use crate::ui::rompler::Event;
+        let channel = self.selected_channel;
+        let ours = (self.song.channels.get(channel))
+            .is_some_and(|c| c.name.starts_with(crate::ui::rompler::NAME));
+        let picture = if ours { self.rompler.texture(ctx).map(|t| eframe::egui::load::SizedTexture::from_handle(&t)) } else { None };
+        // A Rompler just added from Add Module has an empty player: its first sound goes in now.
+        let sf2 = crate::song::SynthKind::SoundFontPlayer.type_id();
+        let empty = ours
+            && (self.song.channels[channel].rack.modules.iter())
+                .any(|m| m.type_id == sf2 && m.file.custom_data.is_none());
+        if empty && self.rompler.started != Some(channel) {
+            self.rompler.started = Some(channel);
+            self.load_fox(channel, 0);
+            self.song_edited(SongEdit::Final, 0);
         }
-        self.song_edited(SongEdit::Final, tick);
+        if self.slots.rack.rompler(picture) {
+            self.rompler.open = true;
+        }
+        self.rompler.open &= ours;
+        for event in self.rompler.show(ctx) {
+            match event {
+                Event::On(key) => self.key_on(channel, key, 0.8),
+                Event::Off(key) => {
+                    self.audio.send(AudioCommand::NoteOff { channel, key });
+                    self.live_key((channel, key, None));
+                }
+                Event::Pick(program) => {
+                    self.load_fox(channel, program);
+                    self.song_edited(SongEdit::Final, 0);
+                }
+            }
+        }
     }
 
     fn add_channel(&mut self, kind: ChannelKind, tick: u64) {
@@ -2967,6 +3011,7 @@ impl HoneydewApp {
         self.live_frame(ctx, tick);
         // The focus cursor, over everything.
         focus::end_frame(ctx, &self.theme);
+        self.show_rompler(ctx);
         // The tooltip of the control under the pointer, once every control has named its own.
         let cx = UiCtx {
             theme: &self.theme,
