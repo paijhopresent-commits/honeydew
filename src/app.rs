@@ -140,6 +140,17 @@ fn audio_gesture(input: &egui::InputState, on_release: bool) -> bool {
     }
 }
 
+/// The Rompler's knobs as (module type, param): Filter frequency, the channel's level, Tape Delay mix, the SoundFont
+/// Player's attack and release, Reverb mix.
+const ROMPLER_KNOBS: [(Option<u16>, usize); 6] = [
+    (Some(9), 1),
+    (None, 0),
+    (Some(18), 4),
+    (Some(52), 1),
+    (Some(52), 4),
+    (Some(32), 3),
+];
+
 pub struct HoneydewApp {
     /// The SETTINGS values: the theme, UI scale, keyboard labels and meters follow them.
     settings: Settings,
@@ -160,7 +171,6 @@ pub struct HoneydewApp {
     main_screen: MainScreen,
     /// Vexora: the dancing fox and its panel.
     fox_dance: crate::ui::fox_dance::FoxDance,
-    rompler: crate::ui::rompler::Rompler,
     /// The view shown and the overlays open.
     nav: Navigation,
     /// The views' and overlays' own state.
@@ -317,7 +327,6 @@ impl Default for HoneydewApp {
             u_px: Metrics::from_pixels_per_point(1.0, crate::metrics::DEFAULT_UI_SCALE).u_px(),
             main_screen: MainScreen::default(),
             fox_dance: Default::default(),
-            rompler: Default::default(),
             nav: Navigation::default(),
             slots: Slots::default(),
             #[cfg(test)]
@@ -2062,40 +2071,124 @@ impl HoneydewApp {
         }
     }
 
-    /// Vexora Rompler: its card in the rack of a channel named for it, and the full-screen panel.
+    /// Vexora Rompler: what its panel shows from the song, and what was done on it.
     fn show_rompler(&mut self, ctx: &egui::Context) {
         use crate::ui::rompler::Event;
         let channel = self.selected_channel;
         let ours = (self.song.channels.get(channel))
             .is_some_and(|c| c.name.starts_with(crate::ui::rompler::NAME));
-        let picture = if ours { self.rompler.texture(ctx).map(|t| eframe::egui::load::SizedTexture::from_handle(&t)) } else { None };
-        // A Rompler just added from Add Module has an empty player: its first sound goes in now.
         let sf2 = crate::song::SynthKind::SoundFontPlayer.type_id();
+        let panel = self.slots.rack.rompler();
+        panel.picture = if ours { panel.texture(ctx) } else { None };
+        panel.open &= ours;
+        if ours {
+            let rack = &self.song.channels[channel].rack;
+            // (module type, param) of each knob; Volume is the channel's level.
+            let mut knobs = [0.7, self.song.channels[channel].params.0[0], 0.0, 0.0, 0.3, 0.0];
+            let mut lights = [false, knobs[1] > 0.0, false, false, false, false];
+            for (i, (kind, param)) in ROMPLER_KNOBS.into_iter().enumerate() {
+                let Some(m) = rack.modules.iter().find(|m| kind == Some(m.type_id)) else {
+                    continue;
+                };
+                knobs[i] = m.params.get(param).copied().unwrap_or(knobs[i]);
+                let switch = if m.type_id == sf2 { 5 } else { 0 };
+                lights[i] = m.params.get(switch).is_some_and(|&v| v > 0.5);
+            }
+            let panel = self.slots.rack.rompler();
+            (panel.knobs, panel.lights) = (knobs, lights);
+        }
+        // A Rompler just added from Add Module has an empty player: its first sound goes in now.
         let empty = ours
             && (self.song.channels[channel].rack.modules.iter())
                 .any(|m| m.type_id == sf2 && m.file.custom_data.is_none());
-        if empty && self.rompler.started != Some(channel) {
-            self.rompler.started = Some(channel);
+        if empty && self.slots.rack.rompler().started != Some(channel) {
+            self.slots.rack.rompler().started = Some(channel);
             self.load_fox(channel, 0);
             self.song_edited(SongEdit::Final, 0);
         }
-        if self.slots.rack.rompler(picture) {
-            self.rompler.open = true;
-        }
-        self.rompler.open &= ours;
-        for event in self.rompler.show(ctx) {
+        self.slots.rack.rompler().show(ctx);
+        for event in std::mem::take(&mut self.slots.rack.rompler().events) {
             match event {
-                Event::On(key) => self.key_on(channel, key, 0.8),
                 Event::Off(key) => {
                     self.audio.send(AudioCommand::NoteOff { channel, key });
                     self.live_key((channel, key, None));
                 }
+                _ if !ours => {}
+                Event::On(key, velocity) => self.key_on(channel, key, velocity),
                 Event::Pick(program) => {
                     self.load_fox(channel, program);
                     self.song_edited(SongEdit::Final, 0);
                 }
+                Event::Knob(i, value) => self.rompler_knob(channel, i, value),
+                Event::Light(1) => {
+                    let level = self.song.channels[channel].params.0[0];
+                    self.rompler_knob(channel, 1, if level > 0.0 { 0.0 } else { 0.8531 });
+                }
+                Event::Light(i) => self.rompler_switch(channel, i),
+                Event::Bend(value) => {
+                    let index = crate::ui::wheels::PITCH;
+                    self.song.channels[channel].params.0[index as usize] = value;
+                    self.audio.send(AudioCommand::SetParam { channel, instance_id: 0, index, value });
+                }
+                Event::Wheel(value) => {
+                    self.mod_wheel_cc(value);
+                }
             }
         }
+    }
+
+    /// The module a Rompler knob works, added to the channel the first time: its place in the rack.
+    fn rompler_module(&mut self, channel: usize, knob: usize) -> Option<usize> {
+        let kind = ROMPLER_KNOBS[knob].0?;
+        let rack = &mut self.song.channels[channel].rack;
+        if let Some(at) = rack.modules.iter().position(|m| m.type_id == kind) {
+            return Some(at);
+        }
+        rack.add(kind);
+        self.song_edited(SongEdit::Final, 0);
+        (self.song.channels[channel].rack.modules.iter()).position(|m| m.type_id == kind)
+    }
+
+    /// Sets module `at`'s param and sends it to the audio.
+    fn rompler_param(&mut self, channel: usize, at: usize, index: usize, value: f32) {
+        let module = &mut self.song.channels[channel].rack.modules[at];
+        let Some(slot) = module.params.get_mut(index) else {
+            return;
+        };
+        *slot = value;
+        let instance_id = module.instance_id;
+        let index = index as _;
+        self.audio.send(AudioCommand::SetParam { channel, instance_id, index, value });
+        self.song_edited(SongEdit::ChannelParam, 0);
+    }
+
+    fn rompler_knob(&mut self, channel: usize, knob: usize, value: f32) {
+        if knob == 1 {
+            self.song.channels[channel].params.0[0] = value;
+            self.audio.send(AudioCommand::SetParam { channel, instance_id: 0, index: 0, value });
+            return self.song_edited(SongEdit::ChannelParam, 0);
+        }
+        let Some(at) = self.rompler_module(channel, knob) else {
+            return;
+        };
+        // Attack and Release work with the player's own envelope on (param 5).
+        if knob == 3 || knob == 4 {
+            let off = self.song.channels[channel].rack.modules[at].params.get(5).is_some_and(|&v| v < 0.5);
+            if off {
+                self.rompler_param(channel, at, 5, 1.0);
+            }
+        }
+        self.rompler_param(channel, at, ROMPLER_KNOBS[knob].1, value);
+    }
+
+    /// The light under a knob: its effect, or the player's envelope, on and off.
+    fn rompler_switch(&mut self, channel: usize, knob: usize) {
+        let Some(at) = self.rompler_module(channel, knob) else {
+            return;
+        };
+        let switch = if knob == 3 || knob == 4 { 5 } else { 0 };
+        let on = self.song.channels[channel].rack.modules[at].params.get(switch).is_some_and(|&v| v > 0.5);
+        self.rompler_param(channel, at, switch, if on { 0.0 } else { 1.0 });
     }
 
     fn add_channel(&mut self, kind: ChannelKind, tick: u64) {
