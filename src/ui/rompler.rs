@@ -46,6 +46,8 @@ pub struct Rompler {
     /// What the knobs and their lights show, from the song, each frame.
     pub knobs: [f32; 6],
     pub lights: [bool; 6],
+    /// The channel's output peaks, left and right (1 is 0 dBFS).
+    pub levels: [f32; 2],
     pub events: Vec<Event>,
     category: usize,
     sample: usize,
@@ -66,7 +68,7 @@ pub struct Rompler {
 impl Default for Rompler {
     fn default() -> Self {
         Self {
-            open: false, started: None, picture: None, knobs: [0.5; 6], lights: [false; 6], events: Vec::new(),
+            open: false, started: None, picture: None, knobs: [0.5; 6], lights: [false; 6], levels: [0.0; 2], events: Vec::new(),
             category: 0, sample: usize::MAX, keys_hidden: false, octave: 0, transpose: 0, mono: false,
             bend_on: true, velocity_on: true, bend: 0.5, wheel: 0.0, held: Vec::new(), fingers: BTreeMap::new(),
             texture: None,
@@ -186,6 +188,17 @@ impl Rompler {
             if row(ui, 320 + i as u32, rect, &format!("{:02}  {name}", i + 1), i == self.sample) {
                 self.sample = i;
                 self.events.push(Event::Pick(*program));
+            }
+        }
+
+        // The L / R meter, over the picture's: 24 lamps for -48 to 0 dB, the last four red.
+        ui.painter().rect_filled(Rect::from_min_max(at(1112.0, 990.0), at(1562.0, 1063.0)), 0.0, Color32::from_rgb(16, 14, 12));
+        for (level, y) in self.levels.into_iter().zip([1008.0, 1044.0]) {
+            let filled = ((20.0 * level.max(1e-6).log10() + 48.0) / 48.0).clamp(0.0, 1.0) * 24.0;
+            for i in 0..24 {
+                let color = if i >= 20 { Color32::from_rgb(255, 80, 55) } else { orange };
+                let color = if (i as f32) < filled { color } else { color.gamma_multiply(0.18) };
+                ui.painter().rect_filled(area(1127.0 + 18.3 * i as f32, y, 11.0, 26.0), 1.0 * u, color);
             }
         }
 
