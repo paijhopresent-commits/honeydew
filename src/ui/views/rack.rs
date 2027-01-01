@@ -48,10 +48,9 @@ pub struct State {
 }
 
 impl State {
-    /// Vexora Rompler: its card's picture for this frame; returns whether the card was tapped.
-    pub(crate) fn rompler(&mut self, picture: Option<eframe::egui::load::SizedTexture>) -> bool {
-        self.panel.rompler = picture;
-        std::mem::take(&mut self.panel.rompler_tap)
+    /// Vexora Rompler's panel, which the rack's card draws.
+    pub(crate) fn rompler(&mut self) -> &mut crate::ui::rompler::Rompler {
+        &mut self.panel.rompler
     }
 
     /// One frame of the slide: in while a rack is `shown`, else out, in an area `width_px` wide, a step per frame of
