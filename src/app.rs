@@ -2071,8 +2071,125 @@ impl HoneydewApp {
         }
     }
 
+    /// Vexora: the windows of Fox Reverb and Fox Limiter, over the song and its rack, and what was done in them.
+    fn show_fox_windows(&mut self, ctx: &egui::Context, cx: &UiCtx) {
+        use crate::ui::fox_windows::{Kind, window};
+        use crate::ui::{fox_limiter, space_reverb};
+        use honeydew_audio::lemon;
+        if self.nav.overlays.iter().any(|o| !matches!(o, Overlay::Rack(_))) {
+            return;
+        }
+        let mut list = std::mem::take(&mut self.slots.rack.fox().list);
+        let mut cascade = 0;
+        let (mut sent, mut menu, mut rebuild) = (Vec::new(), None, false);
+        list.retain_mut(|open| {
+            cascade += 1;
+            let Some(channel) = self.song.channels.iter().position(|c| c.id == open.channel_id) else {
+                return false;
+            };
+            let sources = crate::ui::rack::send_targets(&self.song, channel);
+            let levels = (self.slots.rack.fox().levels.iter()).find(|l| l.0 == channel).map_or([0.0; 2], |l| l.1);
+            let name = self.song.channels[channel].name.clone();
+            let type_id = match open.kind {
+                Kind::Reverb => lemon::REVERB,
+                Kind::Limiter => lemon::LIMITER,
+            };
+            let module = self.song.channels[channel].rack.get_mut(open.instance_id);
+            let Some(module) = module.filter(|m| m.type_id == type_id) else {
+                return false;
+            };
+            let id = egui::Id::new(("fox window", open.channel_id, open.instance_id));
+            let title = format!("{} - {name}", module.title());
+            let source = (module.key_source()).and_then(|k| sources.iter().find(|t| t.id == k));
+            let (keyed, mix) = (module.takes_key(), module.param(-2).unwrap_or(1.0));
+            let aspect = match open.kind {
+                Kind::Reverb => space_reverb::card_height(1.0),
+                Kind::Limiter => fox_limiter::card_height(1.0),
+            };
+            let (mut changed, mut new_mix, mut key_at) = (Vec::new(), None, None);
+            let kind = open.kind;
+            let closed = window(ctx, cx.m, id, &title, &mut open.frame, 20.0, aspect, cascade, |ui, r| match kind {
+                Kind::Reverb => changed = space_reverb::show(ui, r, id, &mut module.params),
+                Kind::Limiter => {
+                    let input = fox_limiter::Input { levels, source: source.map(|t| t.name.as_str()), keyed, mix };
+                    let out = fox_limiter::show(ui, r, id, &mut module.params, &input);
+                    key_at = out.sidechain.then(|| r.center());
+                    (changed, new_mix) = (out.changed, out.mix);
+                }
+            });
+            if let (Some(mix), Some(value)) = (new_mix, module.param_mut(-2)) {
+                *value = mix;
+                changed.push(-2);
+            }
+            for index in changed {
+                rebuild |= lemon::rebuilds(type_id, index);
+                let value = module.param(index).unwrap_or_default();
+                sent.push(AudioCommand::SetParam { channel, instance_id: open.instance_id, index, value });
+            }
+            if let Some(at) = key_at {
+                menu = Some((open.channel_id, open.instance_id, at));
+            }
+            !closed
+        });
+        let fox = self.slots.rack.fox();
+        fox.list = list;
+        fox.rebuild |= rebuild;
+        fox.key_menu = menu.or(fox.key_menu);
+        if !sent.is_empty() {
+            for command in sent {
+                self.audio.send(command);
+            }
+            self.song_edited(SongEdit::ChannelParam, 0);
+        }
+        // A new room size is heard from a rebuilt engine.
+        if self.slots.rack.fox().rebuild && !ctx.input(|i| i.pointer.any_down()) {
+            self.slots.rack.fox().rebuild = false;
+            self.song_edited(SongEdit::Final, 0);
+        }
+        self.fox_key_menu(ctx, cx);
+    }
+
+    /// The sidechain menu of a Fox Limiter window, as the rack card's.
+    fn fox_key_menu(&mut self, ctx: &egui::Context, cx: &UiCtx) {
+        use crate::ui::popup::{self, PopupItem};
+        let Some((channel_id, instance_id, at)) = self.slots.rack.fox().key_menu else {
+            return;
+        };
+        let Some(channel) = self.song.channels.iter().position(|c| c.id == channel_id) else {
+            self.slots.rack.fox().key_menu = None;
+            return;
+        };
+        let targets = crate::ui::rack::send_targets(&self.song, channel);
+        let Some(module) = self.song.channels[channel].rack.get_mut(instance_id) else {
+            self.slots.rack.fox().key_menu = None;
+            return;
+        };
+        let current = module.sidechain;
+        let offered = targets.iter().filter(|t| t.key || Some(t.id) == current);
+        let picks = std::iter::once((None, "Sidechain: Off".to_owned()))
+            .chain(offered.map(|t| (Some(t.id), t.name.clone())));
+        let items: Vec<_> = (picks.enumerate())
+            .map(|(row, (pick, name))| PopupItem {
+                current: pick == current,
+                ..PopupItem::new(pick, 0, row, name)
+            })
+            .collect();
+        let result = popup::show(ctx, egui::Id::new("fox key menu"), at, ctx.content_rect(), &items, cx);
+        let picked = result.selected.filter(|&p| p != current);
+        if let Some(pick) = picked {
+            module.sidechain = pick;
+        }
+        if result.close {
+            self.slots.rack.fox().key_menu = None;
+            ctx.request_repaint();
+        }
+        if picked.is_some() {
+            self.song_edited(SongEdit::Final, 0);
+        }
+    }
+
     /// Vexora Rompler: what its panel shows from the song, and what was done on it.
-    fn show_rompler(&mut self, ctx: &egui::Context) {
+    fn show_rompler(&mut self, ctx: &egui::Context, m: &Metrics) {
         use crate::ui::rompler::Event;
         let channel = self.selected_channel;
         let ours = (self.song.channels.get(channel))
@@ -2112,7 +2229,8 @@ impl HoneydewApp {
             self.load_fox(channel, 0);
             self.song_edited(SongEdit::Final, 0);
         }
-        self.slots.rack.rompler().show(ctx);
+        let hidden = self.nav.overlays.iter().any(|o| !matches!(o, Overlay::Rack(_)));
+        self.slots.rack.rompler().show(ctx, m, hidden);
         self.settings.rompler_panel = self.slots.rack.rompler().state();
         for event in std::mem::take(&mut self.slots.rack.rompler().events) {
             match event {
@@ -2476,6 +2594,12 @@ impl HoneydewApp {
                 .find(|m| m.key.channel as usize == self.selected_channel && m.key.instance_id == 0)
         });
         self.slots.rack.rompler().levels = strip.map_or([0.0; 2], |m| [m.value.peak_left, m.value.peak_right]);
+        self.slots.rack.fox().levels = snapshot.as_ref().map_or_else(Vec::new, |s| {
+            (s.module_meters.iter())
+                .filter(|m| m.key.instance_id == 0)
+                .map(|m| (m.key.channel as usize, [m.value.peak_left, m.value.peak_right]))
+                .collect()
+        });
         self.update_performance(ctx, snapshot.as_ref());
         // The playhead the editors draw this frame, smooth between the snapshot's block steps, never past where the
         // engine wraps: its loop's end, else the song length (not while REC is armed: a recording plays on).
@@ -3117,13 +3241,23 @@ impl HoneydewApp {
         self.live_frame(ctx, tick);
         // The focus cursor, over everything.
         focus::end_frame(ctx, &self.theme);
-        self.show_rompler(ctx);
+        self.show_rompler(ctx, &metrics);
         // The tooltip of the control under the pointer, once every control has named its own.
         let cx = UiCtx {
             theme: &self.theme,
             m: &metrics,
         };
         crate::ui::tooltip::show(ctx, &cx);
+        let theme = self.theme.clone();
+        let cx = UiCtx {
+            theme: &theme,
+            m: &metrics,
+        };
+        self.show_fox_windows(ctx, &cx);
+        let cx = UiCtx {
+            theme: &self.theme,
+            m: &metrics,
+        };
         // Vexora: the dancing fox follows the drawn playhead while the song plays.
         let beat = snapshot
             .as_ref()
