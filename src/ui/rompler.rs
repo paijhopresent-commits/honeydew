@@ -63,6 +63,8 @@ pub struct Rompler {
     held: Vec<u8>,
     fingers: BTreeMap<u64, egui::Pos2>,
     texture: Option<TextureHandle>,
+    /// The saved panel has been put back.
+    pub restored: bool,
 }
 
 impl Default for Rompler {
@@ -71,7 +73,7 @@ impl Default for Rompler {
             open: false, started: None, picture: None, knobs: [0.5; 6], lights: [false; 6], levels: [0.0; 2], events: Vec::new(),
             category: 0, sample: usize::MAX, keys_hidden: false, octave: 0, transpose: 0, mono: false,
             bend_on: true, velocity_on: true, bend: 0.5, wheel: 0.0, held: Vec::new(), fingers: BTreeMap::new(),
-            texture: None,
+            texture: None, restored: false,
         }
     }
 }
@@ -83,6 +85,26 @@ impl std::fmt::Debug for Rompler {
 }
 
 impl Rompler {
+    /// What the settings keep, in [`crate::settings::Settings::rompler_panel`]'s order.
+    pub fn state(&self) -> [i8; 8] {
+        let sample = if self.sample == usize::MAX { -1 } else { self.sample as i8 };
+        [self.category as i8, sample, self.keys_hidden as i8, self.octave as i8, self.transpose as i8,
+            self.mono as i8, self.bend_on as i8, self.velocity_on as i8]
+    }
+
+    /// Puts a kept panel back; values out of range are brought inside.
+    pub fn restore(&mut self, s: [i8; 8]) {
+        self.category = (s[0].max(0) as usize).min(BANKS.len() - 1);
+        self.sample = if s[1] >= 0 && (s[1] as usize) < BANKS[self.category].1.len() { s[1] as usize } else { usize::MAX };
+        self.keys_hidden = s[2] != 0;
+        self.octave = i32::from(s[3]).clamp(-2, 2);
+        self.transpose = i32::from(s[4]).clamp(-12, 12);
+        self.mono = s[5] != 0;
+        self.bend_on = s[6] != 0;
+        self.velocity_on = s[7] != 0;
+        self.restored = true;
+    }
+
     /// The picture, decoded on first use.
     pub fn texture(&mut self, ctx: &egui::Context) -> Option<TextureHandle> {
         if self.texture.is_none() {
