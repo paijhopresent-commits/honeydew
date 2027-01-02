@@ -2076,7 +2076,10 @@ impl HoneydewApp {
         use crate::ui::rompler::Event;
         let channel = self.selected_channel;
         let ours = (self.song.channels.get(channel))
-            .is_some_and(|c| c.name.starts_with(crate::ui::rompler::NAME));
+            .is_some_and(|c| {
+                use crate::ui::rompler::{NAME, OLD_NAME};
+                c.name.starts_with(NAME) || c.name.starts_with(OLD_NAME)
+            });
         let sf2 = crate::song::SynthKind::SoundFontPlayer.type_id();
         let panel = self.slots.rack.rompler();
         if !panel.restored {
