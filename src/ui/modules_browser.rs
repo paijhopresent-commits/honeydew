@@ -147,7 +147,7 @@ fn sections() -> Vec<(Option<&'static str>, Vec<Entry>)> {
     lemon.sort_by(|a, b| (b.instrument.cmp(&a.instrument)).then_with(|| natural(a.name, b.name)));
     let lemon = (
         Some("VEXORA STUDIO"),
-        std::iter::once(Entry::Rompler).chain(lemon.into_iter().map(Entry::Plugin)).collect(),
+        lemon.into_iter().map(Entry::Plugin).collect(),
     );
     (SECTIONS.iter())
         .map(|&(header, entries)| (header, entries.to_vec()))
@@ -155,10 +155,17 @@ fn sections() -> Vec<(Option<&'static str>, Vec<Entry>)> {
         .collect()
 }
 
-/// The Modules sections, in order. The first group has no header. Ids by display name; where a name is shared
+/// The Modules sections, in order: FOX PLUGINS (Vexora's own panels) first, then the actions under LAINNYA. Ids by display name; where a name is shared
 /// (Reverb, Limiter, Autoduck) the current, non-legacy id.
-const SECTIONS: [(Option<&str>, &[Entry]); 7] = [
-    (None, &[Entry::Paste, Entry::RackPreset, Entry::Instrument]),
+const SECTIONS: [(Option<&str>, &[Entry]); 8] = [
+    (
+        Some("FOX PLUGINS"),
+        &[Entry::Rompler, M(lemon::REVERB), M(lemon::LIMITER)],
+    ),
+    (
+        Some("LAINNYA"),
+        &[Entry::Paste, Entry::RackPreset, Entry::Instrument],
+    ),
     (
         Some("SYNTH"),
         &[
@@ -174,7 +181,7 @@ const SECTIONS: [(Option<&str>, &[Entry]); 7] = [
     ),
     (
         Some("ECHO"),
-        &[M(32), M(35), M(lemon::REVERB), M(18), M(16)],
+        &[M(32), M(35), M(18), M(16)],
     ),
     (
         Some("LEVEL"),
@@ -187,7 +194,6 @@ const SECTIONS: [(Option<&str>, &[Entry]); 7] = [
             M(27),
             M(20),
             M(28),
-            M(lemon::LIMITER),
             M(36),
             M(41),
         ],
