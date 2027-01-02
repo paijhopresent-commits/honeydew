@@ -145,12 +145,20 @@ fn sections() -> Vec<(Option<&'static str>, Vec<Entry>)> {
         })
         .collect();
     lemon.sort_by(|a, b| (b.instrument.cmp(&a.instrument)).then_with(|| natural(a.name, b.name)));
+    // Vexora: Fox Parametric EQ is listed with the other Fox plugins.
+    let (fox, lemon): (Vec<_>, Vec<_>) = lemon.into_iter().partition(|p| p.name.starts_with("Fox "));
     let lemon = (
         Some("VEXORA STUDIO"),
         lemon.into_iter().map(Entry::Plugin).collect(),
     );
     (SECTIONS.iter())
-        .map(|&(header, entries)| (header, entries.to_vec()))
+        .map(|&(header, entries)| {
+            let mut entries = entries.to_vec();
+            if header == Some("FOX PLUGINS") {
+                entries.extend(fox.iter().copied().map(Entry::Plugin));
+            }
+            (header, entries)
+        })
         .chain([lemon])
         .collect()
 }

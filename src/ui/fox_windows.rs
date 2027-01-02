@@ -52,8 +52,8 @@ pub fn window(
         // Takes the taps that would reach the screen under it.
         ui.allocate_rect(rect, Sense::click_and_drag());
         let title_bar = Rect::from_min_size(min, vec2(width, bar));
-        ui.painter().rect_filled(rect.expand(2.0), 8.0, Color32::from_rgb(70, 74, 82));
-        ui.painter().rect_filled(title_bar, 6.0, Color32::from_rgb(52, 56, 64));
+        ui.painter().rect_filled(rect.expand(2.0), 0.0, Color32::from_rgb(70, 74, 82));
+        ui.painter().rect_filled(title_bar, 0.0, Color32::from_rgb(52, 56, 64));
         ui.painter().circle_filled(title_bar.left_center() + vec2(bar * 0.5, 0.0), bar * 0.14, Color32::from_rgb(250, 150, 60));
         let buttons = title_bar.right() - 3.0 * bar;
         ui.painter().with_clip_rect(Rect::from_min_max(title_bar.min, pos2(buttons, title_bar.bottom()))).text(
@@ -109,6 +109,7 @@ pub fn window(
 pub enum Kind {
     Reverb,
     Limiter,
+    Eq,
 }
 
 /// An open window of a card's module, known by ids, so that it stays with its module as channels move.
