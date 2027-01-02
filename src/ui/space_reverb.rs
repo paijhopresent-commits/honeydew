@@ -1,5 +1,6 @@
 //! Vexora Space Reverb: a panel over the built-in reverb (`honeydew_audio::lemon::REVERB`). The background is a
 //! finished picture; knobs, faders, values and switches are drawn over it. The card header's button opens full screen.
+use honeydew_audio::lemon::{reverb as rv, stored};
 use eframe::egui::{self, Align2, Color32, FontId, Id, Order, Rect, Sense, Shape, Stroke, TextureHandle, Ui, pos2, vec2};
 
 const W: f32 = 2576.0;
@@ -19,6 +20,34 @@ const MID_SIDE: usize = 17;
 /// The card's height for its width.
 pub fn card_height(width: f32) -> f32 {
     width * H / W
+}
+
+/// A knob's value in its own unit, as the reverb's own panel reads it.
+fn text(param: usize, v: f32, tempo: bool) -> String {
+    let k = match param {
+        1 => rv::LOW_CUT,
+        2 => rv::HIGH_CUT,
+        3 => rv::PREDELAY,
+        6 => rv::DECAY,
+        7 => rv::DAMPING,
+        8 => rv::BASS,
+        9 => rv::CROSSOVER,
+        10 => rv::SEPARATION,
+        _ => return format!("{:.0}%", v * 100.0),
+    };
+    let x = stored(rv::RANGES[k], v);
+    match param {
+        1 if x <= rv::LOW_CUT_OFF => "Off".into(),
+        2 | 7 if x >= rv::LOWPASS_OFF => "Off".into(),
+        2 | 7 => format!("{:.1} kHz", f64::from(x) / 10.0),
+        1 | 9 => format!("{x} Hz"),
+        3 if tempo => format!("{}:{:02}", x.div_euclid(48), x.rem_euclid(48)),
+        3 => format!("{} ms", i64::from(x) * 1000 / 384),
+        6 => format!("{:.1} s", f64::from(x) / 10.0),
+        8 => format!("{x}%"),
+        _ if x == 0 => "Asli".into(),
+        _ => format!("{:.0}% {}", f64::from(x.abs()) * 100.0 / 64.0, if x < 0 { "lebar" } else { "mono" }),
+    }
 }
 
 fn texture(ctx: &egui::Context) -> Option<TextureHandle> {
@@ -45,7 +74,7 @@ pub fn show(ui: &mut Ui, r: Rect, base: Id, params: &mut [f32]) -> Vec<i32> {
     let open_id = base.with("space reverb full");
     let open = ui.data(|d| d.get_temp::<bool>(open_id)).unwrap_or(false);
     if !open {
-        view(ui, r, base.with("card"), false, params, &mut changed);
+        view(ui, r, base.with("card"), params, &mut changed);
         return changed;
     }
     let ctx = ui.ctx().clone();
@@ -56,16 +85,23 @@ pub fn show(ui: &mut Ui, r: Rect, base: Id, params: &mut [f32]) -> Vec<i32> {
         ui.painter().rect_filled(screen, 0.0, Color32::BLACK);
         let u = (screen.width() / W).min(screen.height() / H);
         let r = Rect::from_center_size(screen.center(), vec2(W, H) * u);
-        if view(ui, r, base.with("full"), true, params, &mut changed) {
+        view(ui, r, base.with("full"), params, &mut changed);
+        // Close, in the screen's top right corner.
+        let c = pos2(screen.right() - 34.0, screen.top() + 34.0);
+        ui.painter().circle_filled(c, 20.0, Color32::from_rgb(55, 57, 62));
+        for (a, b) in [(vec2(-7.0, -7.0), vec2(7.0, 7.0)), (vec2(-7.0, 7.0), vec2(7.0, -7.0))] {
+            ui.painter().line_segment([c + a, c + b], Stroke::new(3.0, Color32::WHITE));
+        }
+        if ui.interact(Rect::from_center_size(c, vec2(52.0, 52.0)), base.with("close"), Sense::click()).clicked() {
             ui.data_mut(|d| d.insert_temp(open_id, false));
         }
     });
     changed
 }
 
-/// The panel; true when its close button, full screen only, was tapped.
-fn view(ui: &mut Ui, r: Rect, base: Id, full: bool, params: &mut [f32], changed: &mut Vec<i32>) -> bool {
-    let Some(texture) = texture(ui.ctx()) else { return false };
+/// The panel.
+fn view(ui: &mut Ui, r: Rect, base: Id, params: &mut [f32], changed: &mut Vec<i32>) {
+    let Some(texture) = texture(ui.ctx()) else { return };
     let uv = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
     ui.painter().image(texture.id(), r, uv, Color32::WHITE);
     let u = r.width() / W;
@@ -73,10 +109,9 @@ fn view(ui: &mut Ui, r: Rect, base: Id, full: bool, params: &mut [f32], changed:
     let area = |x: f32, y: f32, w: f32, h: f32| Rect::from_center_size(at(x, y), vec2(w, h) * u);
     let orange = Color32::from_rgb(255, 140, 50);
     let dark = Color32::from_rgb(24, 24, 26);
-    let value = |ui: &Ui, x: f32, y: f32, v: f32| {
-        ui.painter().rect_filled(area(x, y, 102.0, 40.0), 4.0 * u, Color32::from_rgb(14, 10, 9));
-        let text = format!("{:.0}%", v * 100.0);
-        ui.painter().text(at(x, y), Align2::CENTER_CENTER, text, FontId::monospace(34.0 * u), orange);
+    let value = |ui: &Ui, x: f32, y: f32, text: String| {
+        ui.painter().rect_filled(area(x, y, 130.0, 42.0), 4.0 * u, Color32::from_rgb(14, 10, 9));
+        ui.painter().text(at(x, y), Align2::CENTER_CENTER, text, FontId::proportional(30.0 * u), orange);
     };
     // Drag up or right raises a value.
     let drag = |ui: &mut Ui, id: Id, rect: Rect, travel: f32, param: usize, params: &mut [f32], changed: &mut Vec<i32>| {
@@ -103,7 +138,9 @@ fn view(ui: &mut Ui, r: Rect, base: Id, full: bool, params: &mut [f32], changed:
         ui.painter().circle_filled(at(x, y), 60.0 * u, Color32::from_rgb(40, 40, 43));
         ui.painter().circle_stroke(at(x, y), 44.0 * u, Stroke::new(3.0 * u, Color32::from_gray(75)));
         ui.painter().line_segment([point(v, 18.0), point(v, 56.0)], Stroke::new(10.0 * u, orange));
-        value(ui, x, if y < 200.0 { 234.0 } else if y < 500.0 { 485.0 } else { 733.0 }, v);
+        let y = if y < 200.0 { 234.0 } else if y < 500.0 { 485.0 } else { 733.0 };
+        let tempo = params.get(TEMPO).is_some_and(|&t| t >= 0.5);
+        value(ui, x, y, text(param, v, tempo));
     }
 
     for (param, x) in FADERS {
@@ -116,7 +153,7 @@ fn view(ui: &mut Ui, r: Rect, base: Id, full: bool, params: &mut [f32], changed:
         ui.painter().line_segment([at(x, y), at(x, 390.0)], Stroke::new(9.0 * u, orange));
         ui.painter().rect_filled(area(x, y, 62.0, 100.0), 10.0 * u, Color32::from_gray(90));
         ui.painter().rect_filled(area(x, y, 52.0, 9.0), 2.0 * u, orange);
-        value(ui, x, 485.0, v);
+        value(ui, x, 485.0, format!("{:.0}%", v * 100.0));
     }
 
     let on = |p: &[f32], i: usize| p.get(i).is_some_and(|&v| v >= 0.5);
@@ -173,14 +210,4 @@ fn view(ui: &mut Ui, r: Rect, base: Id, full: bool, params: &mut [f32], changed:
     ui.painter().add(Shape::line(ring(true), line(true)));
     ui.ctx().request_repaint_after(std::time::Duration::from_millis(33));
 
-    if !full {
-        return false;
-    }
-    let c = at(680.0, 58.0);
-    ui.painter().circle_filled(c, 42.0 * u, Color32::from_rgb(55, 57, 62));
-    let d = 17.0 * u;
-    for (a, b) in [(vec2(-d, -d), vec2(d, d)), (vec2(-d, d), vec2(d, -d))] {
-        ui.painter().line_segment([c + a, c + b], Stroke::new(8.0 * u, Color32::WHITE));
-    }
-    ui.interact(area(680.0, 58.0, 120.0, 110.0), base.with("close"), Sense::click()).clicked()
 }
