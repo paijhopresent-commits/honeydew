@@ -1457,6 +1457,9 @@ impl RackPanel {
         if self.rompler.picture.is_some() && module.type_id == soundfont_player::TYPE_ID && !module.minimized && u > 0.0 {
             return 2.0 + (crate::ui::rompler::Rompler::card_height(column - 4.0) + 1.0) / u;
         }
+        if module.type_id == honeydew_audio::lemon::REVERB && !module.minimized && u > 0.0 {
+            return 2.0 + (crate::ui::space_reverb::card_height(column - 4.0) + 1.0) / u;
+        }
         if let (Some((h, _)), soundfont_player::TYPE_ID, false) =
             (self.soundfont_phone, module.type_id, module.minimized)
         {
@@ -2466,6 +2469,12 @@ impl RackPanel {
         if shown && module.type_id == soundfont_player::TYPE_ID && self.rompler.picture.is_some() {
             let content = content_rect(card * ppp, self.card_height(module), u) / ppp;
             self.rompler.view(ui, content, false);
+            return edits;
+        }
+        if shown && module.type_id == honeydew_audio::lemon::REVERB {
+            let content = content_rect(card * ppp, self.card_height(module), u) / ppp;
+            let moved = crate::ui::space_reverb::show(ui, content, base, &mut module.params);
+            edits.changed.extend(moved);
             return edits;
         }
         if let (true, Some(plugin)) = (shown, lemon) {
