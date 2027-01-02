@@ -2074,7 +2074,7 @@ impl HoneydewApp {
     /// Vexora: the windows of Fox Reverb and Fox Limiter, over the song and its rack, and what was done in them.
     fn show_fox_windows(&mut self, ctx: &egui::Context, cx: &UiCtx) {
         use crate::ui::fox_windows::{Kind, window};
-        use crate::ui::{fox_eq, fox_limiter, space_reverb};
+        use crate::ui::{fox_limiter, space_reverb};
         use honeydew_audio::lemon;
         if self.nav.overlays.iter().any(|o| !matches!(o, Overlay::Rack(_))) {
             return;
@@ -2093,14 +2093,9 @@ impl HoneydewApp {
             let type_id = match open.kind {
                 Kind::Reverb => lemon::REVERB,
                 Kind::Limiter => lemon::LIMITER,
-                // A plugin module: checked by its plugin instead.
-                Kind::Eq => 0,
             };
             let module = self.song.channels[channel].rack.get_mut(open.instance_id);
-            let Some(module) = module.filter(|m| match open.kind {
-                Kind::Eq => fox_eq::is(m),
-                _ => m.type_id == type_id,
-            }) else {
+            let Some(module) = module.filter(|m| m.type_id == type_id) else {
                 return false;
             };
             let id = egui::Id::new(("fox window", open.channel_id, open.instance_id));
@@ -2110,14 +2105,11 @@ impl HoneydewApp {
             let aspect = match open.kind {
                 Kind::Reverb => space_reverb::card_height(1.0),
                 Kind::Limiter => fox_limiter::card_height(1.0),
-                Kind::Eq => fox_eq::card_height(1.0),
             };
-            let (wide, whole) = (if open.kind == Kind::Eq { 32.0 } else { 20.0 }, fox_eq::whole_types(module));
             let (mut changed, mut new_mix, mut key_at) = (Vec::new(), None, None);
             let kind = open.kind;
-            let closed = window(ctx, cx.m, id, &title, &mut open.frame, wide, aspect, cascade, |ui, r| match kind {
+            let closed = window(ctx, cx.m, id, &title, &mut open.frame, 20.0, aspect, cascade, |ui, r| match kind {
                 Kind::Reverb => changed = space_reverb::show(ui, r, id, &mut module.params),
-                Kind::Eq => changed = fox_eq::show(ui, r, id, &mut module.params, whole),
                 Kind::Limiter => {
                     let input = fox_limiter::Input { levels, source: source.map(|t| t.name.as_str()), keyed, mix };
                     let out = fox_limiter::show(ui, r, id, &mut module.params, &input);

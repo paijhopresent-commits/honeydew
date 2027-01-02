@@ -13,7 +13,6 @@ pub mod drums;
 pub mod fox_dance;
 pub mod rompler;
 pub mod fox_limiter;
-pub mod fox_eq;
 pub mod fox_windows;
 pub mod space_reverb;
 pub mod graph_lane;

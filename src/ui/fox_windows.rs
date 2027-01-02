@@ -109,7 +109,6 @@ pub fn window(
 pub enum Kind {
     Reverb,
     Limiter,
-    Eq,
 }
 
 /// An open window of a card's module, known by ids, so that it stays with its module as channels move.

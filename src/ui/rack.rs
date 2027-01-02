@@ -1464,9 +1464,6 @@ impl RackPanel {
         if module.type_id == honeydew_audio::lemon::LIMITER && !module.minimized && u > 0.0 {
             return 2.0 + (crate::ui::fox_limiter::card_height(column - 4.0) + 1.0) / u;
         }
-        if !module.minimized && u > 0.0 && crate::ui::fox_eq::is(module) {
-            return 2.0 + (crate::ui::fox_eq::card_height(column - 4.0) + 1.0) / u;
-        }
         if let (Some((h, _)), soundfont_player::TYPE_ID, false) =
             (self.soundfont_phone, module.type_id, module.minimized)
         {
@@ -2328,8 +2325,7 @@ impl RackPanel {
         let rompler = module.type_id == soundfont_player::TYPE_ID && self.rompler.picture.is_some();
         let reverb = module.type_id == honeydew_audio::lemon::REVERB;
         let limiter = module.type_id == honeydew_audio::lemon::LIMITER;
-        let eq = crate::ui::fox_eq::is(module);
-        let full = eq || limiter || reverb || rompler || lemon.is_some() && crate::plugins::lemon_open(self.channel_id, id).is_some();
+        let full = limiter || reverb || rompler || lemon.is_some() && crate::plugins::lemon_open(self.channel_id, id).is_some();
         let has_popout = window.is_some() || full;
         let preset = module.file.preset_name.clone();
         let preset_w = preset_width(text_width(ui, &preset, m.font_id(FontSize::Pt10)), m.u(1.0));
@@ -2475,9 +2471,6 @@ impl RackPanel {
             if limiter && std::mem::take(&mut edits.full) {
                 self.fox.open(self.channel_id, id, crate::ui::fox_windows::Kind::Limiter);
             }
-            if eq && std::mem::take(&mut edits.full) {
-                self.fox.open(self.channel_id, id, crate::ui::fox_windows::Kind::Eq);
-            }
             crate::ui::tooltip::tip(ui, popout, "Open window", None);
         }
         let b = icon_button(base.with("menu"), menu, IconId::Menu);
@@ -2515,13 +2508,6 @@ impl RackPanel {
                 *value = mix;
                 edits.changed.push(-2);
             }
-            return edits;
-        }
-        if shown && eq {
-            let content = content_rect(card * ppp, self.card_height(module), u) / ppp;
-            let whole = crate::ui::fox_eq::whole_types(module);
-            let moved = crate::ui::fox_eq::show(ui, content, base, &mut module.params, whole);
-            edits.changed.extend(moved);
             return edits;
         }
         if let (true, Some(plugin)) = (shown, lemon) {

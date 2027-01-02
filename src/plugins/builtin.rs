@@ -167,11 +167,7 @@ pub fn all() -> &'static [Builtin] {
             for desc in lib.plugins() {
                 all.push(Builtin {
                     // Vexora: display name only; uid stays, so songs still load.
-                    name: if desc.id == "org.openstudio.open-parametric-eq-2" {
-                        "Fox Parametric EQ"
-                    } else {
-                        desc.name.replacen("Lemon ", "Vexora ", 1).leak()
-                    },
+                    name: desc.name.replacen("Lemon ", "Vexora ", 1).leak(),
                     uid: desc.uid().leak(),
                     vst3_class: (VST3_CLASSES.iter())
                         .find(|(id, _)| *id == desc.id)
