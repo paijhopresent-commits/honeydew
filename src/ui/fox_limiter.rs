@@ -1,6 +1,6 @@
 //! Vexora Fox Limiter & Compressor: a panel over the built-in limiter (`honeydew_audio::lemon::LIMITER`).
 //! A finished picture with knobs, values, switches and the channel's output graph drawn over it.
-use eframe::egui::{self, Align2, Color32, FontId, Id, Order, Rect, Sense, Shape, Stroke, TextureHandle, Ui, pos2, vec2};
+use eframe::egui::{self, Align2, Color32, FontId, Id, Rect, Sense, Shape, Stroke, TextureHandle, Ui, pos2, vec2};
 use honeydew_audio::lemon::{dynamics as d, stored};
 
 const W: f32 = 2576.0;
@@ -9,10 +9,6 @@ const ORANGE: Color32 = Color32::from_rgb(250, 150, 60);
 
 pub fn card_height(width: f32) -> f32 {
     width * H / W
-}
-
-pub fn open_full(ui: &Ui, base: Id) {
-    ui.data_mut(|m| m.insert_temp(base.with("fox limiter full"), true));
 }
 
 pub struct Input<'a> {
@@ -47,33 +43,10 @@ fn texture(ctx: &egui::Context) -> Option<TextureHandle> {
     Some(texture)
 }
 
+/// Draws the panel in `r`, in a card or a window.
 pub fn show(ui: &mut Ui, r: Rect, base: Id, params: &mut [f32], input: &Input) -> Output {
     let mut out = Output::default();
-    let open_id = base.with("fox limiter full");
-    if !ui.data(|m| m.get_temp::<bool>(open_id)).unwrap_or(false) {
-        view(ui, r, base.with("card"), params, input, &mut out);
-        return out;
-    }
-    let ctx = ui.ctx().clone();
-    let screen = ctx.content_rect();
-    egui::Area::new(open_id).order(Order::Foreground).fixed_pos(screen.min).show(&ctx, |ui| {
-        ui.allocate_rect(screen, Sense::click_and_drag());
-        ui.painter().rect_filled(screen, 0.0, Color32::BLACK);
-        let u = (screen.width() / W).min(screen.height() / H);
-        view(ui, Rect::from_center_size(screen.center(), vec2(W, H) * u), base.with("full"), params, input, &mut out);
-        let c = pos2(screen.right() - 24.0, screen.top() + 24.0);
-        ui.painter().circle_filled(c, 18.0, Color32::from_rgb(55, 57, 62));
-        for (a, b) in [(vec2(-6.0, -6.0), vec2(6.0, 6.0)), (vec2(-6.0, 6.0), vec2(6.0, -6.0))] {
-            ui.painter().line_segment([c + a, c + b], Stroke::new(3.0, Color32::WHITE));
-        }
-        if ui.interact(Rect::from_center_size(c, vec2(48.0, 48.0)), base.with("close"), Sense::click()).clicked() {
-            ui.data_mut(|m| m.insert_temp(open_id, false));
-        }
-    });
-    // The sidechain menu draws over the card, not over full screen.
-    if out.sidechain {
-        ui.data_mut(|m| m.insert_temp(open_id, false));
-    }
+    view(ui, r, base.with("view"), params, input, &mut out);
     out
 }
 
@@ -186,7 +159,7 @@ fn view(ui: &mut Ui, r: Rect, base: Id, params: &mut [f32], input: &Input, out: 
         out.sidechain = true;
     }
 
-    graph(ui, r, input.levels);
+    graph(ui, r, base.with("graph"), input.levels);
     mix_slider(ui, r, base.with("mix"), input.mix, out);
 }
 
@@ -218,11 +191,10 @@ fn mix_slider(ui: &mut Ui, r: Rect, id: Id, mix: f32, out: &mut Output) {
 }
 
 /// The channel's output over the last few seconds; it holds still while there is no sound.
-fn graph(ui: &mut Ui, r: Rect, levels: [f32; 2]) {
+fn graph(ui: &mut Ui, r: Rect, id: Id, levels: [f32; 2]) {
     const N: usize = 240;
     let u = r.width() / W;
     let at = |x: f32, y: f32| r.min + vec2(x, y) * u;
-    let id = Id::new("fox limiter graph");
     let now = ui.input(|i| i.time);
     let (mut history, last) = ui.data(|m| m.get_temp::<(Vec<f32>, f64)>(id)).unwrap_or((vec![0.0; N], 0.0));
     let level = levels[0].max(levels[1]);

@@ -2,7 +2,7 @@
 //! lists and keys are drawn over it, in the rack card (no keyboard) and full screen.
 use std::collections::BTreeMap;
 
-use eframe::egui::{self, Align2, Color32, FontId, Id, Order, Rect, Sense, Shape, Stroke, TextureHandle, Ui, pos2, vec2};
+use eframe::egui::{self, Align2, Color32, FontId, Id, Rect, Sense, Shape, Stroke, TextureHandle, Ui, pos2, vec2};
 
 /// A channel whose name starts with this shows the Rompler.
 pub const NAME: &str = "Fox Rompler";
@@ -67,6 +67,8 @@ pub struct Rompler {
     texture: Option<TextureHandle>,
     /// The saved panel has been put back.
     pub restored: bool,
+    /// Where its window is.
+    pub win: crate::ui::fox_windows::Frame,
 }
 
 impl Default for Rompler {
@@ -75,7 +77,7 @@ impl Default for Rompler {
             open: false, started: None, picture: None, knobs: [0.5; 6], lights: [false; 6], levels: [0.0; 2], events: Vec::new(),
             category: 0, sample: usize::MAX, keys_hidden: false, octave: 0, transpose: 0, mono: false,
             bend_on: true, velocity_on: true, bend: 0.5, wheel: 0.0, held: Vec::new(), fingers: BTreeMap::new(),
-            texture: None, restored: false,
+            texture: None, restored: false, win: Default::default(),
         }
     }
 }
@@ -118,24 +120,22 @@ impl Rompler {
         self.texture.clone()
     }
 
-    /// Full screen, and lets go of the notes once nothing holds them.
-    pub fn show(&mut self, ctx: &egui::Context) {
-        if !self.open {
+    /// The window, and lets go of the notes once nothing holds them: closed, minimised or `hidden` (a screen over it).
+    pub fn show(&mut self, ctx: &egui::Context, m: &crate::metrics::Metrics, hidden: bool) {
+        if !self.open || hidden || self.win.minimized {
+            self.fingers.clear();
             self.play(Vec::new(), 0.8);
+        }
+        if !self.open || hidden {
             return;
         }
-        let screen = ctx.content_rect();
-        egui::Area::new(Id::new("rompler"))
-            .order(Order::Foreground)
-            .fixed_pos(screen.min)
-            .show(ctx, |ui| {
-                // Takes every press, so nothing under the panel is touched.
-                ui.allocate_rect(screen, Sense::click_and_drag());
-                ui.painter().rect_filled(screen, 0.0, Color32::BLACK);
-                let h = if self.keys_hidden { TOP } else { H };
-                let u = (screen.width() / W).min(screen.height() / h);
-                self.view(ui, Rect::from_center_size(screen.center(), vec2(W, h) * u), true);
-            });
+        let mut win = std::mem::take(&mut self.win);
+        let h = if self.keys_hidden { TOP } else { H };
+        let closed = crate::ui::fox_windows::window(ctx, m, Id::new("rompler"), NAME, &mut win, 22.0, h / W, 0, |ui, r| {
+            self.view(ui, r, true);
+        });
+        self.win = win;
+        self.open = !closed;
     }
 
     /// The height of the rack card's picture for its width.
@@ -265,18 +265,6 @@ impl Rompler {
             ui.painter().text(at(x, 1080.0), Align2::CENTER_CENTER, value.to_string(), FontId::proportional(36.0 * u), orange);
         }
 
-        // Close, full screen only: drawn, since the font has no cross.
-        if full {
-            let c = at(2520.0, 150.0);
-            ui.painter().circle_filled(c, 52.0 * u, Color32::from_rgb(45, 47, 52));
-            let d = 20.0 * u;
-            for (a, b) in [(vec2(-d, -d), vec2(d, d)), (vec2(-d, d), vec2(d, -d))] {
-                ui.painter().line_segment([c + a, c + b], Stroke::new(8.0 * u, Color32::WHITE));
-            }
-            if tap(ui, 420, area(2520.0, 150.0, 130.0, 130.0)) {
-                self.open = false;
-            }
-        }
         if keys_shown {
             self.keyboard(ui, r, base);
         }
@@ -327,7 +315,7 @@ impl Rompler {
         const SEMITONE: [i32; 7] = [0, 2, 4, 5, 7, 9, 11];
         let mut notes = Vec::new();
         let mut velocity = 0.8;
-        for p in down.into_iter().filter(|p| keys.contains(*p)) {
+        for p in down.into_iter().filter(|p| keys.contains(*p) && ui.ctx().layer_id_at(*p) == Some(ui.layer_id())) {
             let x = (p.x - keys.left()) / white;
             let index = (x as i32).min(35);
             let mut note = 36 + index / 7 * 12 + SEMITONE[(index % 7) as usize];

@@ -1,7 +1,7 @@
 //! Vexora Space Reverb: a panel over the built-in reverb (`honeydew_audio::lemon::REVERB`). The background is a
-//! finished picture; knobs, faders, values and switches are drawn over it. The card header's button opens full screen.
+//! finished picture; knobs, faders, values and switches are drawn over it. The card header's button opens its window.
 use honeydew_audio::lemon::{reverb as rv, stored};
-use eframe::egui::{self, Align2, Color32, FontId, Id, Order, Rect, Sense, Shape, Stroke, TextureHandle, Ui, pos2, vec2};
+use eframe::egui::{self, Align2, Color32, FontId, Id, Rect, Sense, Shape, Stroke, TextureHandle, Ui, pos2, vec2};
 
 const W: f32 = 2576.0;
 const H: f32 = 784.0;
@@ -63,39 +63,10 @@ fn texture(ctx: &egui::Context) -> Option<TextureHandle> {
     Some(texture)
 }
 
-/// Opens full screen for the card drawn with `base`.
-pub fn open_full(ui: &Ui, base: Id) {
-    ui.data_mut(|d| d.insert_temp(base.with("space reverb full"), true));
-}
-
-/// Draws the card in `r` and, when open, full screen. Returns the params that changed.
+/// Draws the panel in `r`, in a card or a window. Returns the params that changed.
 pub fn show(ui: &mut Ui, r: Rect, base: Id, params: &mut [f32]) -> Vec<i32> {
     let mut changed = Vec::new();
-    let open_id = base.with("space reverb full");
-    let open = ui.data(|d| d.get_temp::<bool>(open_id)).unwrap_or(false);
-    if !open {
-        view(ui, r, base.with("card"), params, &mut changed);
-        return changed;
-    }
-    let ctx = ui.ctx().clone();
-    let screen = ctx.content_rect();
-    egui::Area::new(open_id).order(Order::Foreground).fixed_pos(screen.min).show(&ctx, |ui| {
-        // Takes every press, so nothing under the panel is touched.
-        ui.allocate_rect(screen, Sense::click_and_drag());
-        ui.painter().rect_filled(screen, 0.0, Color32::BLACK);
-        let u = (screen.width() / W).min(screen.height() / H);
-        let r = Rect::from_center_size(screen.center(), vec2(W, H) * u);
-        view(ui, r, base.with("full"), params, &mut changed);
-        // Close, in the screen's top right corner.
-        let c = pos2(screen.right() - 34.0, screen.top() + 34.0);
-        ui.painter().circle_filled(c, 20.0, Color32::from_rgb(55, 57, 62));
-        for (a, b) in [(vec2(-7.0, -7.0), vec2(7.0, 7.0)), (vec2(-7.0, 7.0), vec2(7.0, -7.0))] {
-            ui.painter().line_segment([c + a, c + b], Stroke::new(3.0, Color32::WHITE));
-        }
-        if ui.interact(Rect::from_center_size(c, vec2(52.0, 52.0)), base.with("close"), Sense::click()).clicked() {
-            ui.data_mut(|d| d.insert_temp(open_id, false));
-        }
-    });
+    view(ui, r, base.with("view"), params, &mut changed);
     changed
 }
 

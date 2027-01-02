@@ -1343,6 +1343,7 @@ pub struct RackPanel {
     pub soundfonts: SoundFonts,
     /// Vexora Rompler's picture while the rack shows its channel, and a tap on it.
     pub rompler: crate::ui::rompler::Rompler,
+    pub fox: crate::ui::fox_windows::FoxWindows,
     /// The channels the rack's sends can name: the host sets it each frame ([`send_targets`]).
     pub targets: Vec<SendTarget>,
     /// The recent control, by channel id, for a Modulator's `Modulate recent control`, and the names of the rack's
@@ -2462,14 +2463,15 @@ impl RackPanel {
             edits.full = widgets::button(ui, cx, &b, true).clicked();
             if rompler && std::mem::take(&mut edits.full) {
                 self.rompler.open = true;
+                self.rompler.win.minimized = false;
             }
             if reverb && std::mem::take(&mut edits.full) {
-                crate::ui::space_reverb::open_full(ui, base);
+                self.fox.open(self.channel_id, id, crate::ui::fox_windows::Kind::Reverb);
             }
             if limiter && std::mem::take(&mut edits.full) {
-                crate::ui::fox_limiter::open_full(ui, base);
+                self.fox.open(self.channel_id, id, crate::ui::fox_windows::Kind::Limiter);
             }
-            crate::ui::tooltip::tip(ui, popout, "Full screen", None);
+            crate::ui::tooltip::tip(ui, popout, "Open window", None);
         }
         let b = icon_button(base.with("menu"), menu, IconId::Menu);
         if widgets::button(ui, cx, &b, true).clicked() {
