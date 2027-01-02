@@ -1460,6 +1460,9 @@ impl RackPanel {
         if module.type_id == honeydew_audio::lemon::REVERB && !module.minimized && u > 0.0 {
             return 2.0 + (crate::ui::space_reverb::card_height(column - 4.0) + 1.0) / u;
         }
+        if module.type_id == honeydew_audio::lemon::LIMITER && !module.minimized && u > 0.0 {
+            return 2.0 + (crate::ui::fox_limiter::card_height(column - 4.0) + 1.0) / u;
+        }
         if let (Some((h, _)), soundfont_player::TYPE_ID, false) =
             (self.soundfont_phone, module.type_id, module.minimized)
         {
@@ -2320,7 +2323,8 @@ impl RackPanel {
         // Issue #68: a Lemon card showing its editor has the full screen button in that cell.
         let rompler = module.type_id == soundfont_player::TYPE_ID && self.rompler.picture.is_some();
         let reverb = module.type_id == honeydew_audio::lemon::REVERB;
-        let full = reverb || rompler || lemon.is_some() && crate::plugins::lemon_open(self.channel_id, id).is_some();
+        let limiter = module.type_id == honeydew_audio::lemon::LIMITER;
+        let full = limiter || reverb || rompler || lemon.is_some() && crate::plugins::lemon_open(self.channel_id, id).is_some();
         let has_popout = window.is_some() || full;
         let preset = module.file.preset_name.clone();
         let preset_w = preset_width(text_width(ui, &preset, m.font_id(FontSize::Pt10)), m.u(1.0));
@@ -2462,6 +2466,9 @@ impl RackPanel {
             if reverb && std::mem::take(&mut edits.full) {
                 crate::ui::space_reverb::open_full(ui, base);
             }
+            if limiter && std::mem::take(&mut edits.full) {
+                crate::ui::fox_limiter::open_full(ui, base);
+            }
             crate::ui::tooltip::tip(ui, popout, "Full screen", None);
         }
         let b = icon_button(base.with("menu"), menu, IconId::Menu);
@@ -2479,6 +2486,21 @@ impl RackPanel {
             let content = content_rect(card * ppp, self.card_height(module), u) / ppp;
             let moved = crate::ui::space_reverb::show(ui, content, base, &mut module.params);
             edits.changed.extend(moved);
+            return edits;
+        }
+        if shown && limiter {
+            let content = content_rect(card * ppp, self.card_height(module), u) / ppp;
+            let source = (module.key_source()).and_then(|id| self.targets.iter().find(|t| t.id == id));
+            let input = crate::ui::fox_limiter::Input {
+                levels: self.rompler.levels,
+                source: source.map(|t| t.name.as_str()),
+                keyed: module.takes_key(),
+            };
+            let out = crate::ui::fox_limiter::show(ui, content, base, &mut module.params, &input);
+            if out.sidechain {
+                self.key_menu = Some((id, content.center()));
+            }
+            edits.changed.extend(out.changed);
             return edits;
         }
         if let (true, Some(plugin)) = (shown, lemon) {

@@ -12,6 +12,7 @@ pub mod drum_grid;
 pub mod drums;
 pub mod fox_dance;
 pub mod rompler;
+pub mod fox_limiter;
 pub mod space_reverb;
 pub mod graph_lane;
 pub mod keyboard;
