@@ -1,11 +1,13 @@
-//! Vexora Rompler: a panel over a SoundFont Player channel. The background is a finished picture; knobs, lights,
+//! Fox Rompler: a panel over a SoundFont Player channel. The background is a finished picture; knobs, lights,
 //! lists and keys are drawn over it, in the rack card (no keyboard) and full screen.
 use std::collections::BTreeMap;
 
 use eframe::egui::{self, Align2, Color32, FontId, Id, Order, Rect, Sense, Shape, Stroke, TextureHandle, Ui, pos2, vec2};
 
 /// A channel whose name starts with this shows the Rompler.
-pub const NAME: &str = "Vexora Rompler";
+pub const NAME: &str = "Fox Rompler";
+/// Its earlier name, which channels in saved songs still carry.
+pub const OLD_NAME: &str = "Vexora Rompler";
 /// The picture's size in the points everything here is placed in; `TOP` is its height without the keyboard.
 const W: f32 = 2576.0;
 const H: f32 = 1449.0;
