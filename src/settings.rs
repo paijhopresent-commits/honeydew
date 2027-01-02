@@ -300,6 +300,9 @@ pub struct Settings {
     /// `Screen orientation:` (our own key; #41, Android only): an index into [`ORIENTATIONS`], `Auto` (0) by default.
     #[serde(rename = "screenOrientation")]
     pub screen_orientation: u8,
+    /// Vexora Rompler's panel: category, sample (-1 none), keys hidden, octave, transpose, mono, bend, velocity.
+    #[serde(rename = "romplerPanel")]
+    pub rompler_panel: [i8; 8],
     /// The song file open at the last exit (our own key; #58), which the next start opens again; ""
     /// for none.
     #[serde(rename = "lastSong")]
@@ -385,6 +388,9 @@ pub const INPUT_GAIN_DB: std::ops::RangeInclusive<f32> = -12.0..=24.0;
 /// `Project version size limit:`'s items, in MB.
 pub const VERSION_SIZE_LIMITS: [u32; 7] = [64, 128, 256, 512, 1024, 2048, 4096];
 
+/// [`Settings::rompler_panel`] on a fresh install.
+pub const ROMPLER_PANEL: [i8; 8] = [0, -1, 0, 0, 0, 0, 1, 1];
+
 /// `Screen orientation:`'s items, each with the `ActivityInfo.SCREEN_ORIENTATION_*` the Android activity requests:
 /// `Auto` turns all four ways unless the system's rotation lock is on (`FULL_USER`), `Portrait` and `Landscape` either
 /// way up (`SENSOR_PORTRAIT`, `SENSOR_LANDSCAPE`).
@@ -442,7 +448,8 @@ impl Default for Settings {
             velocity_snap: ValueSnap::OFF,
             pan_snap: ValueSnap::OFF,
             sample_memory_limit: 0,
-            screen_orientation: 0,
+            screen_orientation: 2,
+            rompler_panel: ROMPLER_PANEL,
             last_song: String::new(),
             interrupted_loading: false,
             grid_size: GridSize::Auto,
@@ -915,6 +922,7 @@ mod tests {
             },
             sample_memory_limit: 3,
             screen_orientation: 2,
+            rompler_panel: [1, 2, 1, -1, 3, 1, 0, 0],
             last_song: "/songs/Beat.flm".into(),
             interrupted_loading: true,
             grid_size: GridSize::Note(16, true),

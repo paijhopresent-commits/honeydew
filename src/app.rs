@@ -2079,6 +2079,9 @@ impl HoneydewApp {
             .is_some_and(|c| c.name.starts_with(crate::ui::rompler::NAME));
         let sf2 = crate::song::SynthKind::SoundFontPlayer.type_id();
         let panel = self.slots.rack.rompler();
+        if !panel.restored {
+            panel.restore(self.settings.rompler_panel);
+        }
         panel.picture = if ours { panel.texture(ctx) } else { None };
         panel.open &= ours;
         if ours {
@@ -2107,6 +2110,7 @@ impl HoneydewApp {
             self.song_edited(SongEdit::Final, 0);
         }
         self.slots.rack.rompler().show(ctx);
+        self.settings.rompler_panel = self.slots.rack.rompler().state();
         for event in std::mem::take(&mut self.slots.rack.rompler().events) {
             match event {
                 Event::Off(key) => {
