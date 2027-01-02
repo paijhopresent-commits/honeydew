@@ -2319,7 +2319,8 @@ impl RackPanel {
         };
         // Issue #68: a Lemon card showing its editor has the full screen button in that cell.
         let rompler = module.type_id == soundfont_player::TYPE_ID && self.rompler.picture.is_some();
-        let full = rompler || lemon.is_some() && crate::plugins::lemon_open(self.channel_id, id).is_some();
+        let reverb = module.type_id == honeydew_audio::lemon::REVERB;
+        let full = reverb || rompler || lemon.is_some() && crate::plugins::lemon_open(self.channel_id, id).is_some();
         let has_popout = window.is_some() || full;
         let preset = module.file.preset_name.clone();
         let preset_w = preset_width(text_width(ui, &preset, m.font_id(FontSize::Pt10)), m.u(1.0));
@@ -2457,6 +2458,9 @@ impl RackPanel {
             edits.full = widgets::button(ui, cx, &b, true).clicked();
             if rompler && std::mem::take(&mut edits.full) {
                 self.rompler.open = true;
+            }
+            if reverb && std::mem::take(&mut edits.full) {
+                crate::ui::space_reverb::open_full(ui, base);
             }
             crate::ui::tooltip::tip(ui, popout, "Full screen", None);
         }

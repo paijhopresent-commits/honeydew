@@ -1,5 +1,5 @@
 //! Vexora Space Reverb: a panel over the built-in reverb (`honeydew_audio::lemon::REVERB`). The background is a
-//! finished picture; knobs, faders, values and switches are drawn over it. A tap on the 3D view opens full screen.
+//! finished picture; knobs, faders, values and switches are drawn over it. The card header's button opens full screen.
 use eframe::egui::{self, Align2, Color32, FontId, Id, Order, Rect, Sense, Shape, Stroke, TextureHandle, Ui, pos2, vec2};
 
 const W: f32 = 2576.0;
@@ -34,15 +34,18 @@ fn texture(ctx: &egui::Context) -> Option<TextureHandle> {
     Some(texture)
 }
 
+/// Opens full screen for the card drawn with `base`.
+pub fn open_full(ui: &Ui, base: Id) {
+    ui.data_mut(|d| d.insert_temp(base.with("space reverb full"), true));
+}
+
 /// Draws the card in `r` and, when open, full screen. Returns the params that changed.
 pub fn show(ui: &mut Ui, r: Rect, base: Id, params: &mut [f32]) -> Vec<i32> {
     let mut changed = Vec::new();
     let open_id = base.with("space reverb full");
     let open = ui.data(|d| d.get_temp::<bool>(open_id)).unwrap_or(false);
     if !open {
-        if view(ui, r, base.with("card"), params, &mut changed) {
-            ui.data_mut(|d| d.insert_temp(open_id, true));
-        }
+        view(ui, r, base.with("card"), false, params, &mut changed);
         return changed;
     }
     let ctx = ui.ctx().clone();
@@ -53,15 +56,15 @@ pub fn show(ui: &mut Ui, r: Rect, base: Id, params: &mut [f32]) -> Vec<i32> {
         ui.painter().rect_filled(screen, 0.0, Color32::BLACK);
         let u = (screen.width() / W).min(screen.height() / H);
         let r = Rect::from_center_size(screen.center(), vec2(W, H) * u);
-        if view(ui, r, base.with("full"), params, &mut changed) {
+        if view(ui, r, base.with("full"), true, params, &mut changed) {
             ui.data_mut(|d| d.insert_temp(open_id, false));
         }
     });
     changed
 }
 
-/// The panel; true when the 3D view was tapped.
-fn view(ui: &mut Ui, r: Rect, base: Id, params: &mut [f32], changed: &mut Vec<i32>) -> bool {
+/// The panel; true when its close button, full screen only, was tapped.
+fn view(ui: &mut Ui, r: Rect, base: Id, full: bool, params: &mut [f32], changed: &mut Vec<i32>) -> bool {
     let Some(texture) = texture(ui.ctx()) else { return false };
     let uv = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
     ui.painter().image(texture.id(), r, uv, Color32::WHITE);
@@ -133,5 +136,51 @@ fn view(ui: &mut Ui, r: Rect, base: Id, params: &mut [f32], changed: &mut Vec<i3
     let y = if on(params, MID_SIDE) { 200.0 } else { 130.0 };
     ui.painter().circle_filled(at(857.0, y), 26.0 * u, Color32::from_gray(180));
 
-    ui.interact(area(390.0, 420.0, 680.0, 610.0), base.with("expand"), Sense::click()).clicked()
+    // The 3D room, over the picture's: it turns, Size widens it, Decay makes it taller, Diffusion adds bars.
+    let param = |i: usize| params.get(i).copied().unwrap_or(0.5);
+    let (size, decay, diff, speed) = (param(4), param(6), param(5), param(14));
+    let screen = area(390.0, 421.0, 668.0, 598.0);
+    ui.painter().rect_filled(screen, 14.0 * u, Color32::from_rgb(9, 5, 3));
+    let floor = Stroke::new(2.0 * u, orange.gamma_multiply(0.2));
+    for i in 0..=10 {
+        let t = i as f32 / 10.0;
+        ui.painter().line_segment([at(190.0 + 400.0 * t, 450.0), at(56.0 + 668.0 * t, 718.0)], floor);
+        let y = 450.0 + 268.0 * t * t;
+        let half = 200.0 + 134.0 * t * t;
+        ui.painter().line_segment([at(390.0 - half, y), at(390.0 + half, y)], floor);
+    }
+    let time = ui.input(|i| i.time);
+    let turn = (time * (0.15 + 0.6 * f64::from(speed))).rem_euclid(std::f64::consts::TAU) as f32;
+    let radius = 130.0 + 140.0 * size;
+    let half = 70.0 + 110.0 * decay;
+    let point = |a: f32, top: bool| {
+        let (rx, y) = if top { (radius, 400.0 - half) } else { (radius * 0.8, 400.0 + half) };
+        at(390.0 + a.cos() * rx, y + a.sin() * rx * 0.32)
+    };
+    let ring = |top: bool| (0..=48).map(|i| point(i as f32 / 48.0 * std::f32::consts::TAU, top)).collect::<Vec<_>>();
+    let line = |front: bool| Stroke::new(if front { 8.0 } else { 5.0 } * u, if front { orange } else { orange.gamma_multiply(0.45) });
+    let bars = 12 + (diff * 16.0) as usize;
+    ui.painter().add(Shape::line(ring(false), line(false)));
+    // The far bars first, then the near ones over them.
+    for front in [false, true] {
+        for i in 0..bars {
+            let a = turn + i as f32 / bars as f32 * std::f32::consts::TAU;
+            if (a.sin() > 0.0) == front {
+                ui.painter().line_segment([point(a, true), point(a, false)], line(front));
+            }
+        }
+    }
+    ui.painter().add(Shape::line(ring(true), line(true)));
+    ui.ctx().request_repaint_after(std::time::Duration::from_millis(33));
+
+    if !full {
+        return false;
+    }
+    let c = at(680.0, 58.0);
+    ui.painter().circle_filled(c, 42.0 * u, Color32::from_rgb(55, 57, 62));
+    let d = 17.0 * u;
+    for (a, b) in [(vec2(-d, -d), vec2(d, d)), (vec2(-d, d), vec2(d, -d))] {
+        ui.painter().line_segment([c + a, c + b], Stroke::new(8.0 * u, Color32::WHITE));
+    }
+    ui.interact(area(680.0, 58.0, 120.0, 110.0), base.with("close"), Sense::click()).clicked()
 }
