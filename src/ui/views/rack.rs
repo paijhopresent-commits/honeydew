@@ -53,6 +53,11 @@ impl State {
         &mut self.panel.rompler
     }
 
+    /// The Fox plugins' windows, which the rack's cards open.
+    pub(crate) fn fox(&mut self) -> &mut crate::ui::fox_windows::FoxWindows {
+        &mut self.panel.fox
+    }
+
     /// One frame of the slide: in while a rack is `shown`, else out, in an area `width_px` wide, a step per frame of
     /// `ctx` ([`anim::PANEL_KEEP`](crate::ui::anim::PANEL_KEEP)), however many passes the frame runs. Returns how far in the
     /// rack is now, 0 closed … 1 open.
