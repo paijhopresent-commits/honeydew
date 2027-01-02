@@ -13,8 +13,12 @@ jobs:
       - name: Ekstrak update.zip
         run: |
           test -f update.zip || { echo "update.zip belum diunggah"; exit 1; }
-          if unzip -Z1 update.zip | grep -Ev '^src/' ; then echo "Isi ZIP harus di dalam src/"; exit 1; fi
-          unzip -o update.zip
+          tmp=$(mktemp -d)
+          unzip -q update.zip -d "$tmp"
+          dari="$tmp/src"
+          [ -d "$dari" ] || dari=$(find "$tmp" -mindepth 2 -maxdepth 2 -type d -name src | head -n 1)
+          [ -n "$dari" ] && [ -d "$dari" ] || { echo "Folder src tidak ditemukan di ZIP"; exit 1; }
+          cp -r "$dari/." src/
           rm update.zip
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
