@@ -2495,12 +2495,17 @@ impl RackPanel {
                 levels: self.rompler.levels,
                 source: source.map(|t| t.name.as_str()),
                 keyed: module.takes_key(),
+                mix: module.param(-2).unwrap_or(1.0),
             };
             let out = crate::ui::fox_limiter::show(ui, content, base, &mut module.params, &input);
             if out.sidechain {
                 self.key_menu = Some((id, content.center()));
             }
             edits.changed.extend(out.changed);
+            if let (Some(mix), Some(value)) = (out.mix, module.param_mut(-2)) {
+                *value = mix;
+                edits.changed.push(-2);
+            }
             return edits;
         }
         if let (true, Some(plugin)) = (shown, lemon) {

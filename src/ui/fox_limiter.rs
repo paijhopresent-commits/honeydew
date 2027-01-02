@@ -21,6 +21,8 @@ pub struct Input<'a> {
     /// The sidechain source's name, and whether this module can take one.
     pub source: Option<&'a str>,
     pub keyed: bool,
+    /// The module's Mix (dry to wet), the same one as the card's Mix dialog.
+    pub mix: f32,
 }
 
 #[derive(Default)]
@@ -28,6 +30,8 @@ pub struct Output {
     pub changed: Vec<i32>,
     /// The sidechain box was tapped.
     pub sidechain: bool,
+    /// The Mix slider's new value.
+    pub mix: Option<f32>,
 }
 
 fn texture(ctx: &egui::Context) -> Option<TextureHandle> {
@@ -183,6 +187,34 @@ fn view(ui: &mut Ui, r: Rect, base: Id, params: &mut [f32], input: &Input, out: 
     }
 
     graph(ui, r, input.levels);
+    mix_slider(ui, r, base.with("mix"), input.mix, out);
+}
+
+/// The slider left of the graph, over the picture's: drag up for more of the limiter, down for more of the dry sound.
+fn mix_slider(ui: &mut Ui, r: Rect, id: Id, mix: f32, out: &mut Output) {
+    const TOP: f32 = 420.0;
+    const BOTTOM: f32 = 590.0;
+    let u = r.width() / W;
+    let at = |x: f32, y: f32| r.min + vec2(x, y) * u;
+    let rect = |x0: f32, y0: f32, x1: f32, y1: f32| Rect::from_min_max(at(x0, y0), at(x1, y1));
+    let mut mix = mix.clamp(0.0, 1.0);
+    let response = ui.interact(rect(16.0, 362.0, 110.0, 650.0), id, Sense::drag());
+    if response.dragged() && response.drag_delta().y != 0.0 {
+        mix = (mix - response.drag_delta().y / ((BOTTOM - TOP) * u)).clamp(0.0, 1.0);
+        out.mix = Some(mix);
+    }
+    let y = BOTTOM - mix * (BOTTOM - TOP);
+    let panel = Color32::from_rgb(36, 39, 44);
+    ui.painter().rect_filled(rect(25.0, 373.0, 100.0, 641.0), 6.0 * u, panel);
+    let label = |y: f32, s: String| {
+        ui.painter().text(at(62.0, y), Align2::CENTER_CENTER, s, FontId::proportional(25.0 * u), Color32::from_gray(190));
+    };
+    label(385.0, "MIX".into());
+    label(629.0, format!("{:.0}%", mix * 100.0));
+    ui.painter().rect_filled(rect(57.0, 402.0, 67.0, 610.0), 5.0 * u, Color32::from_rgb(14, 15, 18));
+    ui.painter().rect_filled(rect(59.0, y, 65.0, 608.0), 3.0 * u, ORANGE);
+    ui.painter().rect_filled(rect(31.0, y - 17.0, 93.0, y + 17.0), 6.0 * u, Color32::from_rgb(72, 76, 84));
+    ui.painter().line_segment([at(34.0, y), at(90.0, y)], Stroke::new(5.0 * u, ORANGE));
 }
 
 /// The channel's output over the last few seconds; it holds still while there is no sound.
